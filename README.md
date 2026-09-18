@@ -1,4 +1,4 @@
-# 🎓 StudHub (Kiki)
+# 🎓 StudHub
 
 > **Le hub communautaire tout-en-un réservé aux étudiants pour réussir leurs études et faciliter leur vie quotidienne.**
 
