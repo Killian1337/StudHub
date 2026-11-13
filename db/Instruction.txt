@@ -1,0 +1,15 @@
+lancer : docker compose up -d
+
+Accéder à pgadmin : localhost:5050
+PGADMIN_DEFAULT_EMAIL=26611@ecam.be
+PGADMIN_DEFAULT_PASSWORD=admin
+
+
+
+
+backup : docker exec -t postgres pg_dumpall -c -U user > dump.sql
+
+
+
+restore : Il faut avoir un server -> Dans pgadmin create server-> Dans general Name=StudHub Dans Connection Host=postgres Port=5432 Maintenance database=main Username=user Password=pwd
+        cat dump.sql | docker exec -i postgres psql -U user -d main
