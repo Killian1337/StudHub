@@ -1,0 +1,26 @@
+/* Identité visuelle de StudHub */
+:root {
+  --primary: #142D4E;
+  --secondary: #F5C518;
+  --background: #FFFFFF;
+  --surface: #F5F7FA;
+  --text: #1F2937;
+  --border: #E5E7EB;
+
+  font-family: Arial, sans-serif;
+  color: var(--text);
+  background-color: var(--background);
+}
+
+/* Règles générales */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button {
+  cursor: pointer;
+}
