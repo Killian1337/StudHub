@@ -12,3 +12,15 @@ backend/*.iml
 # VS Code / OS
 .vscode/
 .DS_Store
+# Node & Frontend
+node_modules/
+dist/
+.vite/
+
+# Environnement & Secrets
+
+# Java & IDE
+target/
+.idea/
+*.iml
+.vscode/
