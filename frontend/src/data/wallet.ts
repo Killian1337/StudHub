@@ -27,3 +27,10 @@ export const transactions: Transaction[] = [
     date: '19/11/2026',
   },
 ]
+
+// Données temporaires pour simuler l'érosion
+export const erosion = {
+  rate: 2,
+  daysRemaining: 5,
+  estimatedLoss: Math.floor(initialBalance * 0.02),
+}

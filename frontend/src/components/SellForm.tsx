@@ -1,4 +1,5 @@
 
+import { ImagePlus, Coins, Send, X } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Product } from '../types/Product'
@@ -15,6 +16,30 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
   const [condition, setCondition] = useState('Bon état')
   const [description, setDescription] = useState('')
   const [error, setError] = useState('')
+  const [image, setImage] = useState('')
+
+function handleImageUpload(file: File | undefined) {
+  if (!file) return
+
+  if (!file.type.startsWith('image/')) {
+    setError('Veuillez sélectionner une image.')
+    return
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    setError('La photo ne doit pas dépasser 5 Mo.')
+    return
+  }
+
+  const reader = new FileReader()
+
+  reader.onload = () => {
+    setImage(reader.result as string)
+    setError('')
+  }
+
+  reader.readAsDataURL(file)
+}
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -36,7 +61,7 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
       id: Date.now(),
       name: name.trim(),
       price: numericPrice,
-      image: '📦',
+      image: image || '📦',
       category,
       condition,
       description: description.trim(),
@@ -52,6 +77,38 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
       <p>Publiez une annonce sur StudHub.</p>
 
       <form className="sell-form" onSubmit={handleSubmit}>
+      <label>Photo de l'article</label>
+
+<div className="upload-zone">
+  {image ? (
+    <div className="upload-preview">
+      <img src={image} alt="Aperçu de l'article" />
+
+      <button
+        type="button"
+        className="remove-image"
+        aria-label="Supprimer la photo"
+        onClick={() => setImage('')}
+      >
+        <X size={20} />
+      </button>
+    </div>
+  ) : (
+    <label className="upload-label">
+      <ImagePlus size={42} />
+      <strong>Ajouter une photo</strong>
+      <small>JPG, PNG, WEBP — Maximum 5 Mo</small>
+
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={(event) =>
+          handleImageUpload(event.target.files?.[0])
+        }
+      />
+    </label>
+  )}
+</div>
         <label htmlFor="sell-name">Nom de l'article *</label>
         <input
           id="sell-name"
@@ -61,7 +118,10 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
           required
         />
 
-        <label htmlFor="sell-price">Prix en tokens *</label>
+        <label htmlFor="sell-price" className="sell-price-label">
+  <Coins size={20} />
+  Prix en tokens *
+</label>
         <input
           id="sell-price"
           type="number"
@@ -114,8 +174,9 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
           </button>
 
           <button type="submit" className="submit-button">
-            Publier l'annonce
-          </button>
+  <Send size={18} />
+  Publier l'annonce
+</button>
         </div>
       </form>
     </section>

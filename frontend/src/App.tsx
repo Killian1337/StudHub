@@ -1,3 +1,4 @@
+import { Store, PlusCircle, Wallet as WalletIcon, User, LogIn, GraduationCap, Search, LayoutGrid, Laptop, BookOpen, Backpack, House } from 'lucide-react'
 import Auth from './components/Auth'
 import Profile from './components/Profile'
 import Wallet from './components/Wallet'
@@ -73,7 +74,12 @@ function handleViewProduct(id: number) {
   return (
     <>
       <header className="navbar">
-        <h1>StudHub</h1>
+        <div className="brand">
+  <div className="brand-icon">
+    <GraduationCap size={28} />
+  </div>
+  <h1>Stud<span>Hub</span></h1>
+</div>
 
 
 
@@ -86,18 +92,18 @@ function handleViewProduct(id: number) {
       navigateTo('marketplace')
     }}
   >
-    Marketplace
+    <Store size={20} /> Marketplace
   </a>
 
   <a
     href="#vendre"
-    className={currentPage === 'sell' ? 'active' : ''}
+    className={`sell-nav-button ${currentPage === 'sell' ? 'active' : ''}`}
     onClick={(event) => {
       event.preventDefault()
       navigateTo('sell')
     }}
   >
-    Vendre
+    <PlusCircle size={20} /> Vendre
   </a>
 
   <a
@@ -108,7 +114,7 @@ function handleViewProduct(id: number) {
       navigateTo('wallet')
     }}
   >
-    Mes tokens
+    <WalletIcon size={20} /> Mes tokens
   </a>
 
   <a
@@ -119,7 +125,7 @@ function handleViewProduct(id: number) {
       navigateTo('profile')
     }}
   >
-    Mon profil
+    <User size={20} /> Mon profil
   </a>
 
   <a
@@ -130,7 +136,7 @@ function handleViewProduct(id: number) {
       navigateTo('auth')
     }}
   >
-    Connexion
+    <LogIn size={20} /> Connexion
   </a>
 </nav>
 
@@ -178,46 +184,55 @@ function handleViewProduct(id: number) {
   <section className="marketplace" id="marketplace">
     <h2>Annonces récentes</h2>
 
-    <div className="filters">
-      <div className="search-container">
-        <label htmlFor="product-search">Rechercher</label>
-        <input
-          id="product-search"
-          type="search"
-          placeholder="Rechercher un article..."
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-      </div>
+    <div className="marketplace-filters">
+  <div className="search-bar">
+    <Search size={22} />
+    <input
+      type="search"
+      aria-label="Rechercher un article"
+      placeholder="Rechercher un article..."
+      value={search}
+      onChange={(event) => setSearch(event.target.value)}
+    />
+  </div>
 
-      <div className="filter-group">
-        <label htmlFor="category-filter">Catégorie</label>
-        <select
-          id="category-filter"
-          value={category}
-          onChange={(event) => setCategory(event.target.value)}
-        >
-          <option value="Toutes">Toutes les catégories</option>
-          <option value="Électronique">Électronique</option>
-          <option value="Livres">Livres</option>
-          <option value="Accessoires">Accessoires</option>
-          <option value="Maison">Maison</option>
-        </select>
-      </div>
+  <div className="category-buttons">
+    {[
+      { name: 'Toutes', icon: LayoutGrid },
+      { name: 'Électronique', icon: Laptop },
+      { name: 'Livres', icon: BookOpen },
+      { name: 'Accessoires', icon: Backpack },
+      { name: 'Maison', icon: House },
+    ].map(({ name, icon: Icon }) => (
+      <button
+        key={name}
+        type="button"
+        className={`category-button ${category === name ? 'selected' : ''}`}
+        onClick={() => setCategory(name)}
+        aria-pressed={category === name}
+      >
+        <Icon size={20} />
+        {name}
+      </button>
+    ))}
+  </div>
 
-      <div className="filter-group">
-        <label htmlFor="sort-filter">Trier par</label>
-        <select
-          id="sort-filter"
-          value={sort}
-          onChange={(event) => setSort(event.target.value)}
-        >
-          <option value="recent">Plus récentes</option>
-          <option value="price-asc">Prix croissant</option>
-          <option value="price-desc">Prix décroissant</option>
-        </select>
-      </div>
-    </div>
+  <div className="results-toolbar">
+    <p className="results-count">
+      {filteredProducts.length} annonce{filteredProducts.length > 1 ? 's' : ''}
+    </p>
+
+    <select
+      aria-label="Trier les annonces"
+      value={sort}
+      onChange={(event) => setSort(event.target.value)}
+    >
+      <option value="recent">Plus récentes</option>
+      <option value="price-asc">Prix croissant</option>
+      <option value="price-desc">Prix décroissant</option>
+    </select>
+  </div>
+</div>
 
     {filteredProducts.length > 0 ? (
       <div className="products-grid">
