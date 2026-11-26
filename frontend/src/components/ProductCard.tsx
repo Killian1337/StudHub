@@ -1,3 +1,4 @@
+import { Coins, ArrowRight } from 'lucide-react'
 
 type ProductCardProps = {
   id: number
@@ -17,18 +18,27 @@ function ProductCard({
   return (
     <article className="product-card">
       <div className="product-image">
-        <span>{image}</span>
-      </div>
+  {image.startsWith('/') || image.startsWith('http') || image.startsWith('data:image/') ? (
+    <img src={image} alt={name} />
+  ) : (
+    <span>{image}</span>
+  )}
+</div>
 
       <div className="product-info">
         <h3>{name}</h3>
-        <p className="product-price">{price} tokens</p>
+
+        <p className="product-price">
+          <Coins size={22} />
+          {price} tokens
+        </p>
 
         <button
           type="button"
           onClick={() => onView(id)}
         >
           Voir l'annonce
+          <ArrowRight size={18} />
         </button>
       </div>
     </article>
