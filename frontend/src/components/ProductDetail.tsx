@@ -1,4 +1,7 @@
-import { ArrowLeft, Coins, User, Tag, ShoppingCart } from 'lucide-react'
+import {
+  ArrowLeft, Coins, User, Tag,
+  ShoppingCart, MessageCircle
+} from 'lucide-react'
 
 type ProductDetailProps = {
   product: {
@@ -12,9 +15,14 @@ type ProductDetailProps = {
     condition: string
   }
   onBack: () => void
+  onContactSeller: () => void
 }
 
-function ProductDetail({ product, onBack }: ProductDetailProps) {
+function ProductDetail({
+  product,
+  onBack,
+  onContactSeller
+}: ProductDetailProps) {
   return (
     <section className="product-detail">
       <button
@@ -28,12 +36,14 @@ function ProductDetail({ product, onBack }: ProductDetailProps) {
 
       <div className="detail-layout">
         <div className="detail-image">
-  {product.image.startsWith('/') || product.image.startsWith('http') || product.image.startsWith('data:image/') ? (
-    <img src={product.image} alt={product.name} />
-  ) : (
-    <span>{product.image}</span>
-  )}
-</div>
+          {product.image.startsWith('/') ||
+          product.image.startsWith('http') ||
+          product.image.startsWith('data:image/') ? (
+            <img src={product.image} alt={product.name} />
+          ) : (
+            <span>{product.image}</span>
+          )}
+        </div>
 
         <div className="detail-info">
           <p className="detail-category">{product.category}</p>
@@ -68,6 +78,15 @@ function ProductDetail({ product, onBack }: ProductDetailProps) {
           <button type="button" className="buy-button" disabled>
             <ShoppingCart size={22} />
             Acheter (bientôt disponible)
+          </button>
+
+          <button
+            type="button"
+            className="contact-seller-button"
+            onClick={onContactSeller}
+          >
+            <MessageCircle size={22} />
+            Contacter le vendeur
           </button>
         </div>
       </div>
