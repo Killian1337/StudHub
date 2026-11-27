@@ -9,6 +9,7 @@ import Profile from './components/Profile'
 import Wallet from './components/Wallet'
 import SellForm from './components/SellForm'
 import Messages from './components/Messages'
+import SellerProfile from './components/SellerProfile'
 import type { Product } from './types/Product'
 import type { Conversation } from './types/Message'
 import ProductDetail from './components/ProductDetail'
@@ -24,6 +25,7 @@ function App() {
   const [sort, setSort] = useState('recent')
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null)
   const [allProducts, setAllProducts] = useState<Product[]>(products)
+  const [selectedSeller, setSelectedSeller] = useState<string | null>(null)
 
   const [conversations, setConversations] =
     useState<Conversation[]>(initialConversations)
@@ -32,7 +34,7 @@ function App() {
     useState<number | null>(null)
 
   const [currentPage, setCurrentPage] = useState<
-    'marketplace' | 'sell' | 'wallet' | 'profile' | 'auth' | 'messages'
+    'marketplace' | 'sell' | 'wallet' | 'profile' | 'auth' | 'messages' | 'seller'
   >('marketplace')
 
   const unreadCount = conversations.reduce(
@@ -94,35 +96,36 @@ function App() {
     setCategory('Toutes')
     setSort('recent')
   }
-  function handleContactSeller(product: Product) {
-  const existingConversation = conversations.find(
-    (conversation) =>
-      conversation.productId === product.id &&
-      conversation.participant === product.seller
-  )
 
-  if (existingConversation) {
-    handleSelectConversation(existingConversation.id)
-  } else {
-    const newConversation: Conversation = {
-      id: Date.now(),
-      participant: product.seller,
-      productId: product.id,
-      productName: product.name,
-      productImage: product.image,
-      messages: [],
+  function handleContactSeller(product: Product) {
+    const existingConversation = conversations.find(
+      (conversation) =>
+        conversation.productId === product.id &&
+        conversation.participant === product.seller
+    )
+
+    if (existingConversation) {
+      handleSelectConversation(existingConversation.id)
+    } else {
+      const newConversation: Conversation = {
+        id: Date.now(),
+        participant: product.seller,
+        productId: product.id,
+        productName: product.name,
+        productImage: product.image,
+        messages: [],
+      }
+
+      setConversations((previous) => [
+        newConversation,
+        ...previous,
+      ])
+
+      setSelectedConversationId(newConversation.id)
     }
 
-    setConversations((previous) => [
-      newConversation,
-      ...previous,
-    ])
-
-    setSelectedConversationId(newConversation.id)
+    navigateTo('messages')
   }
-
-  navigateTo('messages')
-}
 
   function handleSelectConversation(id: number) {
     setSelectedConversationId(id)
@@ -297,15 +300,27 @@ function App() {
             onSelect={handleSelectConversation}
             onSend={handleSendMessage}
           />
+        ) : currentPage === 'seller' && selectedSeller ? (
+          <SellerProfile
+            seller={selectedSeller}
+            products={allProducts}
+            onBack={() => setCurrentPage('marketplace')}
+            onViewProduct={handleViewProduct}
+          />
         ) : selectedProduct ? (
           <ProductDetail
-  product={selectedProduct}
-  onContactSeller={() => handleContactSeller(selectedProduct)}
-  onBack={() => {
-    setSelectedProductId(null)
-    setCurrentPage('marketplace')
-  }}
-/>
+            product={selectedProduct}
+            onContactSeller={() => handleContactSeller(selectedProduct)}
+            onSellerClick={(seller) => {
+              setSelectedSeller(seller)
+              setCurrentPage('seller')
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+            onBack={() => {
+              setSelectedProductId(null)
+              setCurrentPage('marketplace')
+            }}
+          />
         ) : (
           <section className="marketplace" id="marketplace">
             <h2>Annonces récentes</h2>
