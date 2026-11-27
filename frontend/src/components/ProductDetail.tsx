@@ -1,4 +1,5 @@
 import { ArrowLeft, Coins, User, Tag, ShoppingCart } from 'lucide-react'
+import { reviews } from '../data/reviews'
 
 type ProductDetailProps = {
   product: {
@@ -12,9 +13,19 @@ type ProductDetailProps = {
     condition: string
   }
   onBack: () => void
+  onSellerClick: (seller: string) => void
 }
 
-function ProductDetail({ product, onBack }: ProductDetailProps) {
+function ProductDetail({ product, onBack, onSellerClick }: ProductDetailProps) {
+  const sellerReviews = reviews.filter(
+  (review) => review.seller === product.seller
+)
+
+const averageRating = sellerReviews.length > 0
+  ? sellerReviews.reduce(
+      (total, review) => total + review.rating, 0
+    ) / sellerReviews.length
+  : 0
   return (
     <section className="product-detail">
       <button
@@ -57,7 +68,18 @@ function ProductDetail({ product, onBack }: ProductDetailProps) {
               <User size={22} />
               <div>
                 <small>Vendeur</small>
-                <strong>{product.seller}</strong>
+                <button
+  type="button"
+  className="seller-link"
+  onClick={() => onSellerClick(product.seller)}
+>
+  {product.seller}
+</button>
+<div className="product-seller-rating">
+  {sellerReviews.length > 0
+    ? `★ ${averageRating.toFixed(1)}/5 (${sellerReviews.length} avis)`
+    : 'Aucun avis pour le moment'}
+</div>
               </div>
             </div>
           </div>

@@ -5,6 +5,7 @@ import Wallet from './components/Wallet'
 import SellForm from './components/SellForm'
 import type { Product } from './types/Product'
 import ProductDetail from './components/ProductDetail'
+import SellerProfile from './components/SellerProfile'
 import { useState } from 'react'
 import ProductCard from './components/ProductCard'
 import { products } from './data/products'
@@ -16,8 +17,9 @@ const [category, setCategory] = useState('Toutes')
 const [sort, setSort] = useState('recent')
 const [selectedProductId, setSelectedProductId] = useState<number | null>(null)
 const [allProducts, setAllProducts] = useState<Product[]>(products)
+const [selectedSeller, setSelectedSeller] = useState<string | null>(null)
 const [currentPage, setCurrentPage] = useState<
-  'marketplace' | 'sell' | 'wallet' | 'profile' | 'auth'
+  'marketplace' | 'sell' | 'wallet' | 'profile' | 'auth' | 'seller'
 >('marketplace')
 
 const selectedProduct = allProducts.find(
@@ -172,15 +174,27 @@ function handleViewProduct(id: number) {
   <Auth
     onBack={() => setCurrentPage('marketplace')}
   />
+) : currentPage === 'seller' && selectedSeller ? (
+  <SellerProfile
+    seller={selectedSeller}
+    products={allProducts}
+    onBack={() => setCurrentPage('marketplace')}
+    onViewProduct={handleViewProduct}
+  />
 ) : selectedProduct ? (
   <ProductDetail
     product={selectedProduct}
+    onSellerClick={(seller) => {
+      setSelectedSeller(seller)
+      setCurrentPage('seller')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }}
     onBack={() => {
       setSelectedProductId(null)
       setCurrentPage('marketplace')
     }}
   />
-) : (
+  ) : (
   <section className="marketplace" id="marketplace">
     <h2>Annonces récentes</h2>
 
