@@ -1,0 +1,57 @@
+package com.studhub.backend.utilisateur;
+
+import java.math.BigDecimal;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;    
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/utilisateurs")
+public class UtilisateurController {
+
+    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    private final UtilisateurRepository utilisateurRepo;
+    private final PortefeuilleRepository portefeuilleRepo;
+
+    public UtilisateurController(UtilisateurRepository utilisateurRepo,
+                                 PortefeuilleRepository portefeuilleRepo) {
+        this.utilisateurRepo = utilisateurRepo;
+        this.portefeuilleRepo = portefeuilleRepo;
+    }
+
+    @PostMapping("/inscription")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public Utilisateur inscription(@RequestBody Utilisateur u) {
+        if (utilisateurRepo.existeParEmail(u.adresseMailEcam())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email déjà utilisé");
+        }
+        if (utilisateurRepo.trouverParMatricule(u.idMatriculeEcam()).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Matricule déjà utilisé");
+        }
+
+        int idPortefeuille = portefeuilleRepo.creer(new BigDecimal("20.00"));
+
+        Utilisateur aCreer = new Utilisateur(
+        u.idMatriculeEcam(), u.nom(), u.prenom(),
+        encoder.encode(u.motDePasse()),      // <- le hash au lieu du mot de passe en clair
+        u.adresseMailEcam(), idPortefeuille);
+        utilisateurRepo.creer(aCreer);
+        return aCreer;
+    }
+
+    @GetMapping("/{matricule}")
+    public Utilisateur lire(@PathVariable int matricule) {
+        return utilisateurRepo.trouverParMatricule(matricule)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Utilisateur introuvable"));
+    }
+}
