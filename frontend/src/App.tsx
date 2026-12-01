@@ -4,7 +4,7 @@ import {
   LayoutGrid, Laptop, BookOpen, Backpack,
   House, MessageCircle
 } from 'lucide-react'
-import Auth from './components/Auth'
+import Auth, { type LoggedUser } from './components/Auth'
 import Profile from './components/Profile'
 import Wallet from './components/Wallet'
 import SellForm from './components/SellForm'
@@ -290,9 +290,7 @@ function App() {
         ) : currentPage === 'profile' ? (
           <Profile />
         ) : currentPage === 'auth' ? (
-          <Auth
-            onBack={() => setCurrentPage('marketplace')}
-          />
+          <Auth onBack={() => setCurrentPage('marketplace')} onSuccess={(user: LoggedUser) => { localStorage.setItem('studhub_user', JSON.stringify(user)); setCurrentPage('marketplace'); }} />
         ) : currentPage === 'messages' ? (
           <Messages
             conversations={conversations}
