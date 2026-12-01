@@ -1,4 +1,12 @@
-import { ArrowLeft, Coins, User, Tag, ShoppingCart } from 'lucide-react'
+import {
+  ArrowLeft,
+  Coins,
+  User,
+  Tag,
+  ShoppingCart,
+  MessageCircle
+} from 'lucide-react'
+import { reviews } from '../data/reviews'
 
 type ProductDetailProps = {
   product: {
@@ -12,9 +20,27 @@ type ProductDetailProps = {
     condition: string
   }
   onBack: () => void
+  onContactSeller: () => void
+  onSellerClick: (seller: string) => void
 }
 
-function ProductDetail({ product, onBack }: ProductDetailProps) {
+function ProductDetail({
+  product,
+  onBack,
+  onContactSeller,
+  onSellerClick
+}: ProductDetailProps) {
+
+  const sellerReviews = reviews.filter(
+    (review) => review.seller === product.seller
+  )
+
+  const averageRating = sellerReviews.length > 0
+    ? sellerReviews.reduce(
+        (total, review) => total + review.rating, 0
+      ) / sellerReviews.length
+    : 0
+
   return (
     <section className="product-detail">
       <button
@@ -28,15 +54,23 @@ function ProductDetail({ product, onBack }: ProductDetailProps) {
 
       <div className="detail-layout">
         <div className="detail-image">
-  {product.image.startsWith('/') || product.image.startsWith('http') || product.image.startsWith('data:image/') ? (
-    <img src={product.image} alt={product.name} />
-  ) : (
-    <span>{product.image}</span>
-  )}
-</div>
+          {product.image.startsWith('/') ||
+          product.image.startsWith('http') ||
+          product.image.startsWith('data:image/') ? (
+            <img
+              src={product.image}
+              alt={product.name}
+            />
+          ) : (
+            <span>{product.image}</span>
+          )}
+        </div>
 
         <div className="detail-info">
-          <p className="detail-category">{product.category}</p>
+          <p className="detail-category">
+            {product.category}
+          </p>
+
           <h2>{product.name}</h2>
 
           <p className="detail-price">
@@ -47,6 +81,7 @@ function ProductDetail({ product, onBack }: ProductDetailProps) {
           <div className="detail-attributes">
             <div className="detail-attribute">
               <Tag size={22} />
+
               <div>
                 <small>État du produit</small>
                 <strong>{product.condition}</strong>
@@ -55,9 +90,23 @@ function ProductDetail({ product, onBack }: ProductDetailProps) {
 
             <div className="detail-attribute">
               <User size={22} />
+
               <div>
                 <small>Vendeur</small>
-                <strong>{product.seller}</strong>
+
+                <button
+                  type="button"
+                  className="seller-link"
+                  onClick={() => onSellerClick(product.seller)}
+                >
+                  {product.seller}
+                </button>
+
+                <p className="product-seller-rating">
+                  {sellerReviews.length > 0
+                    ? `★ ${averageRating.toFixed(1)}/5 (${sellerReviews.length} avis)`
+                    : 'Aucun avis pour le moment'}
+                </p>
               </div>
             </div>
           </div>
@@ -65,9 +114,22 @@ function ProductDetail({ product, onBack }: ProductDetailProps) {
           <h3>Description</h3>
           <p>{product.description}</p>
 
-          <button type="button" className="buy-button" disabled>
+          <button
+            type="button"
+            className="buy-button"
+            disabled
+          >
             <ShoppingCart size={22} />
             Acheter (bientôt disponible)
+          </button>
+
+          <button
+            type="button"
+            className="contact-seller-button"
+            onClick={onContactSeller}
+          >
+            <MessageCircle size={22} />
+            Contacter le vendeur
           </button>
         </div>
       </div>
