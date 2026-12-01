@@ -1,0 +1,7 @@
+﻿* text=auto eol=lf working-tree-encoding=UTF-8
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.webp binary
+*.sql binary

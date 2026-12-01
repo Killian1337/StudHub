@@ -2,32 +2,93 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Eye, EyeOff, ArrowLeft, GraduationCap, ShieldCheck } from 'lucide-react'
 
-type AuthProps = {
-  onBack: () => void
+export type LoggedUser = {
+  idMatriculeEcam: number
+  nom: string
+  prenom: string
+  adresseMailEcam: string
+  idPortefeuille: number
+  solde: number
 }
 
-function Auth({ onBack }: AuthProps) {
+type AuthProps = {
+  onBack: () => void
+  onSuccess: (user: LoggedUser) => void
+}
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
+
+function Auth({ onBack, onSuccess }: AuthProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [message, setMessage] = useState('')
+  const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setMessage('')
 
     const form = event.currentTarget
     const data = new FormData(form)
+    const email = String(data.get('email') ?? '').trim().toLowerCase()
     const password = String(data.get('password') ?? '')
     const confirmPassword = String(data.get('confirmPassword') ?? '')
 
-    if (mode === 'register' && password !== confirmPassword) {
-      setMessage('Les deux mots de passe ne correspondent pas.')
-      return
+    if (mode === 'register') {
+      if (password !== confirmPassword) {
+        setMessage('Les deux mots de passe ne correspondent pas.')
+        return
+      }
+      if (!/^\d+@ecam\.be$/i.test(email)) {
+        setMessage('Utilisez votre adresse ECAM au format matricule@ecam.be (ex: 21099@ecam.be).')
+        return
+      }
     }
 
-    setMessage(
-      "Démonstration uniquement : l'authentification sera disponible après l'intégration du backend."
-    )
+    setLoading(true)
+    try {
+      const endpoint =
+        mode === 'login'
+          ? `${API_BASE_URL}/utilisateurs/connexion`
+          : `${API_BASE_URL}/utilisateurs/inscription`
+
+      const payload =
+        mode === 'login'
+          ? { adresseMailEcam: email, motDePasse: password }
+          : {
+              prenom: String(data.get('firstname') ?? '').trim(),
+              nom: String(data.get('lastname') ?? '').trim(),
+              adresseMailEcam: email,
+              motDePasse: password,
+            }
+
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          setMessage('Email ou mot de passe incorrect.')
+        } else if (response.status === 409) {
+          setMessage('Un compte existe déjà pour cette adresse e-mail ECAM.')
+        } else if (response.status === 400) {
+          setMessage('Adresse e-mail ECAM invalide (format matricule@ecam.be requis).')
+        } else {
+          setMessage('Erreur lors de la communication avec le serveur.')
+        }
+        return
+      }
+
+      const user: LoggedUser = await response.json()
+      onSuccess(user)
+    } catch {
+      setMessage('Impossible de joindre le serveur backend (port 8080).')
+    } finally {
+      setLoading(false)
+    }
   }
 
   function changeMode(nextMode: 'login' | 'register') {
@@ -62,7 +123,7 @@ function Auth({ onBack }: AuthProps) {
           <p>
             {mode === 'login'
               ? 'Connectez-vous pour retrouver votre espace étudiant.'
-              : 'Créez votre compte et découvrez la marketplace étudiante.'}
+              : 'Créez votre compte ECAM et recevez votre dotation de départ.'}
           </p>
         </div>
 
@@ -96,12 +157,12 @@ function Auth({ onBack }: AuthProps) {
           )}
 
           <div className="auth-field">
-            <label htmlFor="auth-email">Adresse e-mail</label>
+            <label htmlFor="auth-email">Adresse e-mail ECAM</label>
             <input
               id="auth-email"
               name="email"
               type="email"
-              placeholder="exemple@email.com"
+              placeholder="21001@ecam.be"
               autoComplete="email"
               required
             />
@@ -134,7 +195,7 @@ function Auth({ onBack }: AuthProps) {
             <div className="auth-forgot">
               <button
                 type="button"
-                onClick={() => setMessage("La récupération du mot de passe sera disponible après l'intégration du backend.")}
+                onClick={() => setMessage('Contactez un administrateur StudHub pour réinitialiser votre mot de passe.')}
               >
                 Mot de passe oublié ?
               </button>
@@ -172,8 +233,12 @@ function Auth({ onBack }: AuthProps) {
             </p>
           )}
 
-          <button type="submit" className="auth-submit">
-            {mode === 'login' ? 'Se connecter' : 'Créer mon compte'}
+          <button type="submit" className="auth-submit" disabled={loading}>
+            {loading
+              ? 'Chargement...'
+              : mode === 'login'
+                ? 'Se connecter'
+                : 'Créer mon compte'}
           </button>
         </form>
 
