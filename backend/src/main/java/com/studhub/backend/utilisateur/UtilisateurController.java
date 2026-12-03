@@ -1,7 +1,5 @@
 package com.studhub.backend.utilisateur;
 
-import java.math.BigDecimal;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,7 +37,7 @@ public class UtilisateurController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Matricule déjà utilisé");
         }
 
-        int idPortefeuille = portefeuilleRepo.creer(new BigDecimal("20.00"));
+        int idPortefeuille = portefeuilleRepo.creer(20);
 
         Utilisateur aCreer = new Utilisateur(
         u.idMatriculeEcam(), u.nom(), u.prenom(),

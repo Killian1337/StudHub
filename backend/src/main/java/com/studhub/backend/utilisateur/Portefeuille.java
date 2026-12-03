@@ -1,8 +1,4 @@
 package com.studhub.backend.utilisateur;
 
-import java.math.BigDecimal;
 
-public record Portefeuille(
-    int idPortefeuille,
-    BigDecimal nbrDeToken
-) {}
+public record Portefeuille(int idPortefeuille, int nbrDeToken) {}

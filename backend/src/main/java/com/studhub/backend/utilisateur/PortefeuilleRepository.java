@@ -1,6 +1,5 @@
 package com.studhub.backend.utilisateur;
 
-import java.math.BigDecimal;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,11 +17,11 @@ public class PortefeuilleRepository {
 
     private static final RowMapper<Portefeuille> MAPPER = (rs, n) -> new Portefeuille(
         rs.getInt("id_portefeuille"),
-        rs.getBigDecimal("nbr_de_token"));
+        rs.getInt("nbr_de_token"));
 
     // ---------- CRÉER ----------
     // Crée un portefeuille et renvoie l'identifiant généré par la base
-    public int creer(BigDecimal soldeInitial) {
+    public int creer(int soldeInitial) {
         return jdbc.queryForObject(
             "INSERT INTO \"Portefeuille\" (nbr_de_token, creation_portefeuille) " +
             "VALUES (?, now()) RETURNING id_portefeuille",
@@ -38,7 +37,7 @@ public class PortefeuilleRepository {
 
     // ---------- MODIFIER LE SOLDE ----------
     // Retire des tokens. Renvoie false si le solde est insuffisant.
-    public boolean debiter(int id, BigDecimal montant) {
+    public boolean debiter(int id, int montant) {
         return jdbc.update(
             "UPDATE \"Portefeuille\" SET nbr_de_token = nbr_de_token - ? " +
             "WHERE id_portefeuille = ? AND nbr_de_token >= ?",
@@ -46,7 +45,7 @@ public class PortefeuilleRepository {
     }
 
     // Ajoute des tokens
-    public void crediter(int id, BigDecimal montant) {
+    public void crediter(int id, int montant) {
         jdbc.update(
             "UPDATE \"Portefeuille\" SET nbr_de_token = nbr_de_token + ? " +
             "WHERE id_portefeuille = ?",
