@@ -2,6 +2,8 @@ package com.studhub.backend.trade;
 
 import java.util.List;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,20 +41,21 @@ public class MarketplaceController {
 
     @PostMapping("/offres")
     @ResponseStatus(HttpStatus.CREATED)
-    public int publier(@RequestBody OffreRequest o) {
+    public int publier(@RequestBody OffreRequest o, @AuthenticationPrincipal Jwt jwt) {
         if (o.prix() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le prix doit être positif");
         }
-        return offreRepo.creer(o);
+        int matricule = Integer.parseInt(jwt.getSubject());
+        return offreRepo.creer(new OffreRequest(o.titre(), o.description(), o.prix(), matricule));
     }
 
     @PostMapping("/offres/{id}/acheter")
-    public int acheter(@PathVariable int id, @RequestParam int matricule) {
-        return service.acheter(matricule, id);
+    public int acheter(@PathVariable int id, @AuthenticationPrincipal Jwt jwt) {
+        return service.acheter(Integer.parseInt(jwt.getSubject()), id);
     }
 
     @GetMapping("/achats")
-    public List<TransactionMarketplace> achats(@RequestParam int matricule) {
-        return transactionRepo.listerParAcheteur(matricule);
+    public List<TransactionMarketplace> achats(@AuthenticationPrincipal Jwt jwt) {
+        return transactionRepo.listerParAcheteur(Integer.parseInt(jwt.getSubject()));
     }
 }

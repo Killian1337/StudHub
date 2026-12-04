@@ -1,6 +1,5 @@
 package com.studhub.backend.cours;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 

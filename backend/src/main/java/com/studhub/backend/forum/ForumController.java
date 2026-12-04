@@ -2,13 +2,14 @@ package com.studhub.backend.forum;
 
 import java.util.List;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -39,8 +40,9 @@ public class ForumController {
 
     @PostMapping("/posts")
     @ResponseStatus(HttpStatus.CREATED)
-    public int poster(@RequestBody PostForum p) {
-        return postRepo.creer(p);
+    public int poster(@RequestBody PostForum p, @AuthenticationPrincipal Jwt jwt) {
+        int matricule = Integer.parseInt(jwt.getSubject());
+        return postRepo.creer(new PostForum(0, p.titre(), p.descriptionPoste(), null, matricule));
     }
 
     @GetMapping("/posts/{id}/reponses")
@@ -48,17 +50,18 @@ public class ForumController {
         return reponseRepo.listerParPost(id);
     }
 
-        @PostMapping("/posts/{id}/reponses")
+    @PostMapping("/posts/{id}/reponses")
     @ResponseStatus(HttpStatus.CREATED)
-    public int repondre(@PathVariable int id, @RequestBody ReponseRequest r) {
+    public int repondre(@PathVariable int id, @RequestBody ReponseRequest r,
+                        @AuthenticationPrincipal Jwt jwt) {
         postRepo.trouverParId(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post introuvable"));
-        return reponseRepo.creer(id, r.idMatriculeEcam(), r.contenu());
+        return reponseRepo.creer(id, Integer.parseInt(jwt.getSubject()), r.contenu());
     }
 
     @PostMapping("/reponses/{id}/accepter")
-    public String accepter(@PathVariable int id, @RequestParam int matricule) {
-        forumService.accepterReponse(matricule, id);
+    public String accepter(@PathVariable int id, @AuthenticationPrincipal Jwt jwt) {
+        forumService.accepterReponse(Integer.parseInt(jwt.getSubject()), id);
         return "Réponse acceptée";
     }
 }

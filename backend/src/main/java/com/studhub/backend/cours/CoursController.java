@@ -2,6 +2,8 @@ package com.studhub.backend.cours;
 
 import java.util.List;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -39,15 +41,15 @@ public class CoursController {
 
     @PostMapping("/cours")
     @ResponseStatus(HttpStatus.CREATED)
-    public int deposer(@RequestBody Cours c) {
-        // VALIDE directement pour tester; la modération (EN_ATTENTE) viendra plus tard
+    public int deposer(@RequestBody Cours c, @AuthenticationPrincipal Jwt jwt) {
+        int matricule = Integer.parseInt(jwt.getSubject());
         return coursRepo.creer(new Cours(0, c.titre(), c.description(), c.cheminFichier(),
-            c.nomOriginal(), null, c.prix(), "VALIDE", c.idMatiere(), c.idMatriculeEcam()));
+            c.nomOriginal(), null, c.prix(), "VALIDE", c.idMatiere(), matricule));
     }
 
     @PostMapping("/cours/{id}/acheter")
-    public String acheter(@PathVariable int id, @RequestParam int matricule) {
-        coursService.acheter(matricule, id);
+    public String acheter(@PathVariable int id, @AuthenticationPrincipal Jwt jwt) {
+        coursService.acheter(Integer.parseInt(jwt.getSubject()), id);
         return "Accès acquis";
     }
 }
