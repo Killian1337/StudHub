@@ -14,13 +14,13 @@ public class MouvementTokenRepository {
         this.jdbc = jdbc;
     }
 
-    public void enregistrer(int montant, String motif, String statut,
-                            Integer idEmetteur, Integer idDestinataire) {
+    /** Ajoute une ligne au registre. Le registre ne se modifie jamais : on n'y fait que des INSERT. */
+    public void enregistrer(int montant, String motif, int idEmetteur, int idDestinataire, Integer idSeance) {
         jdbc.update(
-            "INSERT INTO \"Mouvement_token\" " +
-            "(montant, motif, date_mouvement, statut, id_portefeuille_emetteur, id_portefeuille_destinataire) " +
-            "VALUES (?, ?, now(), ?, ?, ?)",
-            montant, motif, statut, idEmetteur, idDestinataire);
+            "INSERT INTO \"Mouvement_token\" (montant, motif, date_mouvement, statut, " +
+            "id_portefeuille_emetteur, id_portefeuille_destinataire, id_seance) " +
+            "VALUES (?, ?, now(), 'VALIDE', ?, ?, ?)",
+            montant, motif, idEmetteur, idDestinataire, idSeance);
     }
 
     public List<MouvementToken> historique(int idPortefeuille) {
@@ -37,5 +37,31 @@ public class MouvementTokenRepository {
                 (Integer) rs.getObject("id_portefeuille_emetteur"),
                 (Integer) rs.getObject("id_portefeuille_destinataire")),
             idPortefeuille, idPortefeuille);
+    }
+
+    /** Tokens encore détenus par le séquestre pour une séance (entrées moins sorties). */
+    public int montantEnSequestre(int idSeance, int idPortefeuilleSequestre) {
+        Integer n = jdbc.queryForObject(
+            "SELECT COALESCE(SUM(CASE WHEN id_portefeuille_destinataire = ? THEN montant " +
+            "WHEN id_portefeuille_emetteur = ? THEN -montant ELSE 0 END), 0) " +
+            "FROM \"Mouvement_token\" WHERE id_seance = ?",
+            Integer.class, idPortefeuilleSequestre, idPortefeuilleSequestre, idSeance);
+        return n == null ? 0 : n;
+    }
+
+    /** Total créé à l'origine (GENESIS). */
+    public long reserveInitiale() {
+        return jdbc.queryForObject(
+            "SELECT COALESCE(SUM(montant), 0) FROM \"Mouvement_token\" WHERE motif = 'GENESIS'",
+            Long.class);
+    }
+
+    /** Nombre de portefeuilles dont le solde ne correspond pas à la somme de leurs mouvements. */
+    public long portefeuillesIncoherents() {
+        return jdbc.queryForObject(
+            "SELECT COUNT(*) FROM \"Portefeuille\" p WHERE p.nbr_de_token <> " +
+            "COALESCE((SELECT SUM(montant) FROM \"Mouvement_token\" WHERE id_portefeuille_destinataire = p.id_portefeuille), 0) - " +
+            "COALESCE((SELECT SUM(montant) FROM \"Mouvement_token\" WHERE id_portefeuille_emetteur = p.id_portefeuille), 0)",
+            Long.class);
     }
 }

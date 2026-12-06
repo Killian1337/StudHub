@@ -5,6 +5,8 @@ import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import java.time.LocalDate;
+import java.util.List;
 
 @Repository
 public class PortefeuilleRepository {
@@ -50,5 +52,33 @@ public class PortefeuilleRepository {
             "UPDATE \"Portefeuille\" SET nbr_de_token = nbr_de_token + ? " +
             "WHERE id_portefeuille = ?",
             montant, id);
+    }
+
+    public List<ErosionDue> erosionsDues() {
+        return jdbc.query(
+            "SELECT id_portefeuille, " +
+            "(COALESCE(derniere_erosion, creation_portefeuille) + INTERVAL '1 month')::date AS date_due " +
+            "FROM \"Portefeuille\" " +
+            "WHERE type = 'UTILISATEUR' " +
+            "AND (COALESCE(derniere_erosion, creation_portefeuille) + INTERVAL '1 month')::date <= CURRENT_DATE",
+            (rs, n) -> new ErosionDue(
+                rs.getInt("id_portefeuille"),
+                rs.getDate("date_due").toLocalDate()));
+    }
+
+    public void marquerErosion(int id, LocalDate date) {
+        jdbc.update("UPDATE \"Portefeuille\" SET derniere_erosion = ? WHERE id_portefeuille = ?",
+            java.sql.Date.valueOf(date), id);
+    }
+
+    /** Id du portefeuille système (BANQUE ou SEQUESTRE). */
+    public int idParType(String type) {
+        return jdbc.queryForObject(
+            "SELECT id_portefeuille FROM \"Portefeuille\" WHERE type = ?", Integer.class, type);
+    }
+
+    public long soldeParType(String type) {
+        return jdbc.queryForObject(
+            "SELECT COALESCE(SUM(nbr_de_token), 0) FROM \"Portefeuille\" WHERE type = ?", Long.class, type);
     }
 }
