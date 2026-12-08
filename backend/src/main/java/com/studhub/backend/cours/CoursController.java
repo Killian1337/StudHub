@@ -2,10 +2,16 @@ package com.studhub.backend.cours;
 
 import java.util.List;
 
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -15,12 +21,14 @@ public class CoursController {
     private final CoursRepository coursRepo;
     private final MatiereRepository matiereRepo;
     private final CoursService coursService;
+    private final StockageService stockageService;
 
     public CoursController(CoursRepository coursRepo, MatiereRepository matiereRepo,
-                           CoursService coursService) {
+                           CoursService coursService, StockageService stockageService) {
         this.coursRepo = coursRepo;
         this.matiereRepo = matiereRepo;
         this.coursService = coursService;
+        this.stockageService = stockageService;
     }
 
     @GetMapping("/matieres")
@@ -39,12 +47,29 @@ public class CoursController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cours introuvable"));
     }
 
-    @PostMapping("/cours")
+    @PostMapping(value = "/cours", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    public int deposer(@RequestBody Cours c, @AuthenticationPrincipal Jwt jwt) {
+    public int deposer(@AuthenticationPrincipal Jwt jwt,
+                       @RequestParam String titre,
+                       @RequestParam(required = false) String description,
+                       @RequestParam int prix,
+                       @RequestParam int idMatiere,
+                       @RequestParam("fichier") MultipartFile fichier) {
         int matricule = Integer.parseInt(jwt.getSubject());
-        return coursRepo.creer(new Cours(0, c.titre(), c.description(), c.cheminFichier(),
-            c.nomOriginal(), null, c.prix(), "VALIDE", c.idMatiere(), matricule));
+        return coursService.publier(matricule, titre, description, prix, idMatiere, fichier);
+    }
+
+    @GetMapping("/cours/{id}/fichier")
+    public ResponseEntity<Resource> telecharger(@PathVariable int id,
+                                                @AuthenticationPrincipal Jwt jwt) {
+        int matricule = Integer.parseInt(jwt.getSubject());
+        Cours cours = coursService.autoriserTelechargement(id, matricule);
+        Resource fichier = stockageService.charger(cours.cheminFichier());
+        return ResponseEntity.ok()
+            .contentType(MediaType.APPLICATION_PDF)
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment().filename(cours.nomOriginal()).build().toString())
+            .body(fichier);
     }
 
     @PostMapping("/cours/{id}/acheter")

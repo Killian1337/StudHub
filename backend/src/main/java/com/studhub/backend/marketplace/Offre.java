@@ -1,4 +1,4 @@
-package com.studhub.backend.trade;
+package com.studhub.backend.marketplace;
 
 import java.time.LocalDateTime;
 

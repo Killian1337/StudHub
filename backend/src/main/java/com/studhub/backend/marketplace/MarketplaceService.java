@@ -1,4 +1,4 @@
-package com.studhub.backend.trade;
+package com.studhub.backend.marketplace;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
