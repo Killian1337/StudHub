@@ -25,6 +25,16 @@ public class StockageService {
         Files.createDirectories(dossier);
     }
 
+    public String enregistrerOctets(byte[] contenu) {
+        String nom = UUID.randomUUID() + ".pdf";
+        try {
+            Files.write(dossier.resolve(nom), contenu);
+        } catch (IOException e) {
+            throw new IllegalStateException("Impossible d'écrire le PDF de démonstration", e);
+        }
+        return nom;
+    }
+
     /** Vérifie que c'est un PDF, l'enregistre sous un nom UUID et renvoie ce nom. */
     public String enregistrerPdf(MultipartFile fichier) {
         if (fichier == null || fichier.isEmpty()) {

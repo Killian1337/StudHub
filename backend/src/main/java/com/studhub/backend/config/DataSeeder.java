@@ -3,6 +3,7 @@ package com.studhub.backend.config;
 import java.util.List;
 
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -14,6 +15,7 @@ import com.studhub.backend.utilisateur.Utilisateur;
 import com.studhub.backend.utilisateur.UtilisateurRepository;
 
 @Component
+@Order(1)
 public class DataSeeder implements CommandLineRunner {
 
     private final UtilisateurRepository utilisateurRepo;

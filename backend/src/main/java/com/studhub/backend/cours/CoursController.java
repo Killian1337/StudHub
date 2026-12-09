@@ -34,10 +34,6 @@ public class CoursController {
     @GetMapping("/matieres")
     public List<Matiere> matieres() { return matiereRepo.lister(); }
 
-    @PostMapping("/matieres")
-    @ResponseStatus(HttpStatus.CREATED)
-    public int creerMatiere(@RequestBody Matiere m) { return matiereRepo.creer(m.nomMatiere()); }
-
     @GetMapping("/cours")
     public List<CoursResponse> lister() {
         return coursRepo.listerValides().stream().map(CoursResponse::de).toList();
