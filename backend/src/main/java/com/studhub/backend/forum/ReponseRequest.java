@@ -1,3 +1,6 @@
 package com.studhub.backend.forum;
 
-public record ReponseRequest(String contenu, int idMatriculeEcam) {}
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+public record ReponseRequest(@NotBlank @Size(max = 5000) String contenu) {}

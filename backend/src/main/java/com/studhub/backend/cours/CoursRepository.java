@@ -58,4 +58,32 @@ public class CoursRepository {
             "INSERT INTO \"Acheter_acces\" (id_matricule_ecam, id_cours, date_achat, montant_paye) " +
             "VALUES (?, ?, now(), ?)", matricule, idCours, montant);
     }
+
+    public boolean voter(int idCours, int matricule, int valeur) {
+        return jdbc.update(
+            "INSERT INTO \"Vote_cours\" (id_cours, id_matricule_ecam, valeur, date_vote) " +
+            "VALUES (?, ?, ?, now()) ON CONFLICT DO NOTHING",
+            idCours, matricule, valeur) == 1;
+    }
+
+    public int compterVotes(int idCours, int valeur) {
+        Integer n = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM \"Vote_cours\" WHERE id_cours = ? AND valeur = ?",
+            Integer.class, idCours, valeur);
+        return n == null ? 0 : n;
+    }
+
+    /** Un seul gagnant en cas de votes simultanés : l'UPDATE ne réussit que si le statut est encore l'ancien. */
+    public boolean changerStatut(int idCours, String ancien, String nouveau) {
+        return jdbc.update(
+            "UPDATE \"Cours\" SET statut_cours = ? WHERE id_cours = ? AND statut_cours = ?",
+            nouveau, idCours, ancien) == 1;
+    }
+
+    /** Renvoie true une seule fois par cours : sert à ne verser la récompense qu'une fois. */
+    public boolean marquerRecompenseVersee(int idCours) {
+        return jdbc.update(
+            "UPDATE \"Cours\" SET recompense_versee = true WHERE id_cours = ? AND recompense_versee = false",
+            idCours) == 1;
+    }
 }

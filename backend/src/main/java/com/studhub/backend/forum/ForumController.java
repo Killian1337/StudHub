@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/forum")
@@ -40,7 +41,7 @@ public class ForumController {
 
     @PostMapping("/posts")
     @ResponseStatus(HttpStatus.CREATED)
-    public int poster(@RequestBody PostForum p, @AuthenticationPrincipal Jwt jwt) {
+    public int poster(@Valid @RequestBody PostRequest p, @AuthenticationPrincipal Jwt jwt) {
         int matricule = Integer.parseInt(jwt.getSubject());
         return postRepo.creer(new PostForum(0, p.titre(), p.descriptionPoste(), null, matricule));
     }
@@ -52,13 +53,13 @@ public class ForumController {
 
     @PostMapping("/posts/{id}/reponses")
     @ResponseStatus(HttpStatus.CREATED)
-    public int repondre(@PathVariable int id, @RequestBody ReponseRequest r,
+    public int repondre(@PathVariable int id, @Valid @RequestBody ReponseRequest r,
                         @AuthenticationPrincipal Jwt jwt) {
         postRepo.trouverParId(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post introuvable"));
         return reponseRepo.creer(id, Integer.parseInt(jwt.getSubject()), r.contenu());
     }
-
+    
     @PostMapping("/reponses/{id}/accepter")
     public String accepter(@PathVariable int id, @AuthenticationPrincipal Jwt jwt) {
         forumService.accepterReponse(Integer.parseInt(jwt.getSubject()), id);

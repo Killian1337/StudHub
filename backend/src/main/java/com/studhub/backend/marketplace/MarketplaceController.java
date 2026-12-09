@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/api/marketplace")
 public class MarketplaceController {
@@ -40,12 +42,9 @@ public class MarketplaceController {
 
     @PostMapping("/offres")
     @ResponseStatus(HttpStatus.CREATED)
-    public int publier(@RequestBody OffreRequest o, @AuthenticationPrincipal Jwt jwt) {
-        if (o.prix() <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le prix doit être positif");
-        }
+    public int publier(@Valid @RequestBody OffreRequest o, @AuthenticationPrincipal Jwt jwt) {
         int matricule = Integer.parseInt(jwt.getSubject());
-        return offreRepo.creer(new OffreRequest(o.titre(), o.description(), o.prix(), matricule));
+        return offreRepo.creer(matricule, o);
     }
 
     @PostMapping("/offres/{id}/acheter")

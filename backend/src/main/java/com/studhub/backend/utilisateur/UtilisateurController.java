@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;    
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 @RestController
 @RequestMapping("/api/utilisateurs")
@@ -47,9 +49,9 @@ public class UtilisateurController {
         return aCreer;
     }
 
-    @GetMapping("/{matricule}")
-    public Utilisateur lire(@PathVariable int matricule) {
-        return utilisateurRepo.trouverParMatricule(matricule)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Utilisateur introuvable"));
-    }
+    @GetMapping("/moi")
+    public Utilisateur moi(@AuthenticationPrincipal Jwt jwt) {
+    int matricule = Integer.parseInt(jwt.getSubject());
+    return utilisateurRepo.trouverParMatricule(matricule).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Utilisateur introuvable"));
+}
 }

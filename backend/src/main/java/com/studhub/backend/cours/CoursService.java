@@ -13,6 +13,9 @@ import com.studhub.backend.utilisateur.UtilisateurRepository;
 @Service
 public class CoursService {
 
+    private static final int SEUIL_VOTES = 3;
+    private static final int RECOMPENSE_AUTEUR = 10;
+
     private final CoursRepository coursRepo;
     private final UtilisateurRepository utilisateurRepo;
     private final TokenService tokenService;
@@ -36,7 +39,7 @@ public class CoursService {
         }
         String nomStocke = stockageService.enregistrerPdf(fichier);
         return coursRepo.creer(new Cours(0, titre, description, nomStocke,
-            fichier.getOriginalFilename(), null, prix, "EN_ATTENTE", idMatiere, matricule));
+            fichier.getOriginalFilename(), null, prix, "VALIDE", idMatiere, matricule));
     }
 
     public Cours autoriserTelechargement(int idCours, int matricule) {
@@ -72,5 +75,36 @@ public class CoursService {
                                     prix, "ACHAT_COURS");
         }
         coursRepo.enregistrerAcces(matricule, idCours, prix);
+    }
+
+    @Transactional
+    public String voter(int matricule, int idCours, boolean pour) {
+        Cours cours = coursRepo.trouverParId(idCours)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cours introuvable"));
+
+        if (!"VALIDE".equals(cours.statutCours())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ce cours n'accepte plus de votes");
+        }
+        if (cours.idMatriculeEcam() == matricule) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tu ne peux pas voter pour ton propre cours");
+        }
+        if (!coursRepo.aAcces(matricule, idCours)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seuls les acheteurs peuvent voter");
+        }
+        if (!coursRepo.voter(idCours, matricule, pour ? 1 : -1)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tu as déjà voté pour ce cours");
+        }
+
+        if (coursRepo.compterVotes(idCours, 1) >= SEUIL_VOTES && coursRepo.marquerRecompenseVersee(idCours)) {
+            Utilisateur auteur = utilisateurRepo.trouverParMatricule(cours.idMatriculeEcam())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Auteur introuvable"));
+            tokenService.creer(auteur.idPortefeuille(), RECOMPENSE_AUTEUR, "RECOMPENSE_COURS");
+            return "Vote enregistré : l'auteur reçoit " + RECOMPENSE_AUTEUR + " STK";
+        }
+        if (coursRepo.compterVotes(idCours, -1) >= SEUIL_VOTES
+                && coursRepo.changerStatut(idCours, "VALIDE", "MASQUE")) {
+            return "Vote enregistré : le cours est masqué";
+        }
+        return "Vote enregistré";
     }
 }

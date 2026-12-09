@@ -23,11 +23,11 @@ public class OffreRepository {
         rs.getTimestamp("date_publication").toLocalDateTime(),
         rs.getInt("id_matricule_ecam"));
 
-    public int creer(OffreRequest o) {
+    public int creer(int matricule, OffreRequest o) {
         return jdbc.queryForObject(
             "INSERT INTO \"Offres_marketplace\" (titre, description, prix, disponible, date_publication, id_matricule_ecam) " +
             "VALUES (?, ?, ?, true, now(), ?) RETURNING id_offre",
-            Integer.class, o.titre(), o.description(), o.prix(), o.idMatriculeEcam());
+            Integer.class, o.titre(), o.description(), o.prix(), matricule);
     }
 
     public List<Offre> listerDisponibles() {

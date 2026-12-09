@@ -39,11 +39,14 @@ public class CoursController {
     public int creerMatiere(@RequestBody Matiere m) { return matiereRepo.creer(m.nomMatiere()); }
 
     @GetMapping("/cours")
-    public List<Cours> lister() { return coursRepo.listerValides(); }
+    public List<CoursResponse> lister() {
+        return coursRepo.listerValides().stream().map(CoursResponse::de).toList();
+    }
 
     @GetMapping("/cours/{id}")
-    public Cours lire(@PathVariable int id) {
+    public CoursResponse lire(@PathVariable int id) {
         return coursRepo.trouverParId(id)
+            .map(CoursResponse::de)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cours introuvable"));
     }
 
@@ -76,5 +79,11 @@ public class CoursController {
     public String acheter(@PathVariable int id, @AuthenticationPrincipal Jwt jwt) {
         coursService.acheter(Integer.parseInt(jwt.getSubject()), id);
         return "Accès acquis";
+    }
+
+    @PostMapping("/cours/{id}/voter")
+    public String voter(@PathVariable int id, @RequestParam boolean pour,
+                        @AuthenticationPrincipal Jwt jwt) {
+        return coursService.voter(Integer.parseInt(jwt.getSubject()), id, pour);
     }
 }
