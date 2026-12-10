@@ -1,6 +1,7 @@
 package com.studhub.backend.marketplace;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record Offre(
     int idOffre,
@@ -9,5 +10,11 @@ public record Offre(
     int prix,
     boolean disponible,
     LocalDateTime datePublication,
-    int idMatriculeEcam
+    int idMatriculeEcam,
+    String vendeurNomAffiche,
+    Double noteVendeur,
+    int nbAvisVendeur,
+    String categorie,
+    String etat,
+    List<String> images
 ) {}

@@ -1,27 +1,101 @@
-
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { apiRequest } from '../api/client'
+
+export type LoggedUser = {
+  token: string
+  matricule: number
+  nom: string
+  prenom: string
+}
 
 type AuthProps = {
   onBack: () => void
+  onSuccess: (user: LoggedUser) => void
+  notice?: string
 }
 
-function Auth({ onBack }: AuthProps) {
+function extraireMatriculeEcam(email: string): number | null {
+  const match = /^(\d+)@ecam\.be$/i.exec(email)
+  if (!match) return null
+  const matricule = Number(match[1])
+  if (!Number.isSafeInteger(matricule) || matricule <= 0 || matricule > 2147483647) {
+    return null
+  }
+  return matricule
+}
+
+function Auth({ onBack, onSuccess, notice }: AuthProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [prenom, setPrenom] = useState('')
+  const [nom, setNom] = useState('')
+  const [email, setEmail] = useState('')
+  const [motDePasse, setMotDePasse] = useState('')
   const [message, setMessage] = useState('')
+  const [loading, setLoading] = useState(false)
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function connecter(adresseEmail: string, password: string) {
+    const user = await apiRequest<LoggedUser>('/utilisateurs/connexion', {
+      method: 'POST',
+      body: {
+        email: adresseEmail,
+        motDePasse: password,
+      },
+    })
+    onSuccess(user)
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setMessage('')
+    setLoading(true)
 
-    setMessage(
-      "Démonstration uniquement : l'authentification sera disponible après l'intégration du backend."
-    )
+    try {
+      const cleanEmail = email.trim().toLowerCase()
+
+      if (mode === 'login') {
+        await connecter(cleanEmail, motDePasse)
+        return
+      }
+
+      const idMatriculeEcam = extraireMatriculeEcam(cleanEmail)
+      if (idMatriculeEcam === null) {
+        setMessage(
+          'Utilisez votre adresse ECAM au format matricule@ecam.be (ex. 21006@ecam.be).'
+        )
+        return
+      }
+
+      await apiRequest('/utilisateurs/inscription', {
+        method: 'POST',
+        body: {
+          idMatriculeEcam,
+          nom: nom.trim(),
+          prenom: prenom.trim(),
+          motDePasse,
+          adresseMailEcam: cleanEmail,
+          idPortefeuille: 0,
+        },
+      })
+
+      await connecter(cleanEmail, motDePasse)
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : 'Impossible de contacter le serveur.'
+      )
+    } finally {
+      setLoading(false)
+    }
   }
 
   function changeMode(nextMode: 'login' | 'register') {
     setMode(nextMode)
     setMessage('')
   }
+
+  const displayedMessage = message || notice || ''
 
   return (
     <section className="auth-page">
@@ -53,6 +127,8 @@ function Auth({ onBack }: AuthProps) {
                 type="text"
                 placeholder="Votre prénom"
                 autoComplete="given-name"
+                value={prenom}
+                onChange={(event) => setPrenom(event.target.value)}
                 required
               />
 
@@ -62,6 +138,8 @@ function Auth({ onBack }: AuthProps) {
                 type="text"
                 placeholder="Votre nom"
                 autoComplete="family-name"
+                value={nom}
+                onChange={(event) => setNom(event.target.value)}
                 required
               />
             </>
@@ -71,8 +149,10 @@ function Auth({ onBack }: AuthProps) {
           <input
             id="auth-email"
             type="email"
-            placeholder="Votre adresse e-mail"
+            placeholder="Ex. 21001@ecam.be"
             autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
             required
           />
 
@@ -87,17 +167,27 @@ function Auth({ onBack }: AuthProps) {
                 : 'new-password'
             }
             minLength={8}
+            value={motDePasse}
+            onChange={(event) => setMotDePasse(event.target.value)}
             required
           />
 
-          {message && (
-            <p className="auth-message" role="status">
-              {message}
+          {displayedMessage && (
+            <p className="auth-message" role="alert">
+              {displayedMessage}
             </p>
           )}
 
-          <button type="submit" className="auth-submit">
-            {mode === 'login' ? 'Se connecter' : "S'inscrire"}
+          <button
+            type="submit"
+            className="auth-submit"
+            disabled={loading}
+          >
+            {loading
+              ? 'Chargement...'
+              : mode === 'login'
+                ? 'Se connecter'
+                : "S'inscrire"}
           </button>
         </form>
 

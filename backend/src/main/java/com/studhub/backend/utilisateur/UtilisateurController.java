@@ -9,23 +9,30 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;    
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+
+import com.studhub.backend.economy.TokenService;
 
 @RestController
 @RequestMapping("/api/utilisateurs")
 public class UtilisateurController {
 
-    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    private final PasswordEncoder encoder;
     private final UtilisateurRepository utilisateurRepo;
     private final PortefeuilleRepository portefeuilleRepo;
+    private final TokenService tokenService;
 
     public UtilisateurController(UtilisateurRepository utilisateurRepo,
-                                 PortefeuilleRepository portefeuilleRepo) {
+                                 PortefeuilleRepository portefeuilleRepo,
+                                 TokenService tokenService,
+                                 PasswordEncoder encoder) {
         this.utilisateurRepo = utilisateurRepo;
         this.portefeuilleRepo = portefeuilleRepo;
+        this.tokenService = tokenService;
+        this.encoder = encoder;
     }
 
     @PostMapping("/inscription")
@@ -39,7 +46,8 @@ public class UtilisateurController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Matricule déjà utilisé");
         }
 
-        int idPortefeuille = portefeuilleRepo.creer(20);
+        int idPortefeuille = portefeuilleRepo.creer(0);
+        tokenService.creer(idPortefeuille, 20, "DOTATION_INITIALE");
 
         Utilisateur aCreer = new Utilisateur(
         u.idMatriculeEcam(), u.nom(), u.prenom(),

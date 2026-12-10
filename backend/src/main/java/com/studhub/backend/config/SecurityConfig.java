@@ -42,6 +42,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST,
                     "/api/utilisateurs/inscription",
                     "/api/utilisateurs/connexion").permitAll()
+                .requestMatchers(HttpMethod.GET,
+                    "/api/marketplace/offres",
+                    "/api/marketplace/offres/**",
+                    "/api/marketplace/images/**").permitAll()
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()));
         return http.build();

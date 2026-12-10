@@ -1,20 +1,52 @@
-import { ArrowLeft, Coins, User, Tag, ShoppingCart } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowLeft, Coins, User, Tag, ShoppingCart, Star } from 'lucide-react'
+import type { Product } from '../types/Product'
+import type { LoggedUser } from './Auth'
+import ImageCarousel from './ImageCarousel'
 
 type ProductDetailProps = {
-  product: {
-    id: number
-    name: string
-    price: number
-    image: string
-    category: string
-    description: string
-    seller: string
-    condition: string
-  }
+  product: Product
+  currentUser: LoggedUser | null
   onBack: () => void
+  onBuy: (productId: number) => Promise<void>
+  onRequireAuth: () => void
 }
 
-function ProductDetail({ product, onBack }: ProductDetailProps) {
+function ProductDetail({
+  product,
+  currentUser,
+  onBack,
+  onBuy,
+  onRequireAuth,
+}: ProductDetailProps) {
+  const [buying, setBuying] = useState(false)
+  const [error, setError] = useState('')
+
+  const isOwnOffer =
+    currentUser !== null &&
+    product.sellerMatricule !== undefined &&
+    product.sellerMatricule === currentUser.matricule
+
+  async function handleBuyClick() {
+    if (!currentUser) {
+      onRequireAuth()
+      return
+    }
+    setError('')
+    setBuying(true)
+    try {
+      await onBuy(product.id)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Impossible de finaliser l'achat."
+      )
+    } finally {
+      setBuying(false)
+    }
+  }
+
   return (
     <section className="product-detail">
       <button
@@ -27,13 +59,14 @@ function ProductDetail({ product, onBack }: ProductDetailProps) {
       </button>
 
       <div className="detail-layout">
-        <div className="detail-image">
-  {product.image.startsWith('/') || product.image.startsWith('http') || product.image.startsWith('data:image/') ? (
-    <img src={product.image} alt={product.name} />
-  ) : (
-    <span>{product.image}</span>
-  )}
-</div>
+        <div className="detail-gallery">
+          <ImageCarousel
+            key={product.id}
+            images={product.images}
+            alt={product.name}
+            variant="detail"
+          />
+        </div>
 
         <div className="detail-info">
           <p className="detail-category">{product.category}</p>
@@ -53,11 +86,31 @@ function ProductDetail({ product, onBack }: ProductDetailProps) {
               </div>
             </div>
 
-            <div className="detail-attribute">
+            <div className="detail-attribute detail-seller-card">
               <User size={22} />
               <div>
                 <small>Vendeur</small>
                 <strong>{product.seller}</strong>
+                <div className="seller-rating">
+                  <Star
+                    size={15}
+                    className={
+                      product.sellerRating !== null &&
+                      product.sellerReviewCount > 0
+                        ? 'star-filled'
+                        : 'star-empty'
+                    }
+                  />
+                  {product.sellerRating !== null &&
+                  product.sellerReviewCount > 0 ? (
+                    <span>
+                      {product.sellerRating.toFixed(1)} / 5 (
+                      {product.sellerReviewCount} avis)
+                    </span>
+                  ) : (
+                    <span>Nouveau vendeur · Aucun avis</span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -65,10 +118,32 @@ function ProductDetail({ product, onBack }: ProductDetailProps) {
           <h3>Description</h3>
           <p>{product.description}</p>
 
-          <button type="button" className="buy-button" disabled>
-            <ShoppingCart size={22} />
-            Acheter (bientôt disponible)
-          </button>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+
+          {isOwnOffer ? (
+            <button type="button" className="buy-button" disabled>
+              <ShoppingCart size={22} />
+              C'est votre annonce
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="buy-button"
+              disabled={buying}
+              onClick={handleBuyClick}
+            >
+              <ShoppingCart size={22} />
+              {!currentUser
+                ? 'Se connecter pour acheter'
+                : buying
+                  ? 'Achat en cours...'
+                  : `Acheter pour ${product.price} tokens`}
+            </button>
+          )}
         </div>
       </div>
     </section>

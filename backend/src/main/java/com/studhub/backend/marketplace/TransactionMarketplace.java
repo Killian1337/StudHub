@@ -8,5 +8,6 @@ public record TransactionMarketplace(
     int montant,
     String statut,
     int idOffre,
-    int idMatriculeEcam
+    int idMatriculeEcam,
+    Integer noteDonnee
 ) {}

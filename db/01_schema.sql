@@ -98,6 +98,22 @@ CREATE TABLE public."Enregistrement_marketplace" (
 
 
 --
+-- Name: Avis_marketplace; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."Avis_marketplace" (
+    id_transaction integer NOT NULL,
+    id_acheteur integer NOT NULL,
+    id_vendeur integer NOT NULL,
+    note integer NOT NULL,
+    commentaire text,
+    date_avis timestamp without time zone DEFAULT now() NOT NULL,
+    CONSTRAINT chk_avis_note CHECK (((note >= 1) AND (note <= 5))),
+    CONSTRAINT chk_avis_pas_soi_meme CHECK ((id_acheteur <> id_vendeur))
+);
+
+
+--
 -- Name: Enregistrement_marketplace_id_transaction_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -180,6 +196,10 @@ CREATE TABLE public."Offres_marketplace" (
     disponible boolean NOT NULL,
     date_publication timestamp without time zone NOT NULL,
     id_matricule_ecam integer NOT NULL,
+    categorie text,
+    etat text DEFAULT 'Bon état'::text NOT NULL,
+    images text[] DEFAULT '{}'::text[] NOT NULL,
+    CONSTRAINT chk_offre_images CHECK ((cardinality(images) <= 5)),
     CONSTRAINT chk_offre_prix CHECK ((prix > 0))
 );
 
@@ -367,6 +387,25 @@ ALTER TABLE ONLY public."Cours"
 
 ALTER TABLE ONLY public."Enregistrement_marketplace"
     ADD CONSTRAINT "Enregistrement_marketplace_pkey" PRIMARY KEY (id_transaction);
+
+
+--
+-- Name: Avis_marketplace Avis_marketplace_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Avis_marketplace"
+    ADD CONSTRAINT "Avis_marketplace_pkey" PRIMARY KEY (id_transaction);
+
+ALTER TABLE ONLY public."Avis_marketplace"
+    ADD CONSTRAINT "FK_avis_transaction" FOREIGN KEY (id_transaction) REFERENCES public."Enregistrement_marketplace"(id_transaction);
+
+ALTER TABLE ONLY public."Avis_marketplace"
+    ADD CONSTRAINT "FK_avis_acheteur" FOREIGN KEY (id_acheteur) REFERENCES public."Utilisateur"(id_matricule_ecam);
+
+ALTER TABLE ONLY public."Avis_marketplace"
+    ADD CONSTRAINT "FK_avis_vendeur" FOREIGN KEY (id_vendeur) REFERENCES public."Utilisateur"(id_matricule_ecam);
+
+CREATE INDEX idx_avis_vendeur ON public."Avis_marketplace" USING btree (id_vendeur);
 
 
 --

@@ -1,10 +1,11 @@
 import { Coins, ArrowRight } from 'lucide-react'
+import ImageCarousel from './ImageCarousel'
 
 type ProductCardProps = {
   id: number
   name: string
   price: number
-  image: string
+  images: string[]
   onView: (id: number) => void
 }
 
@@ -12,18 +13,14 @@ function ProductCard({
   id,
   name,
   price,
-  image,
+  images,
   onView,
 }: ProductCardProps) {
   return (
     <article className="product-card">
       <div className="product-image">
-  {image.startsWith('/') || image.startsWith('http') || image.startsWith('data:image/') ? (
-    <img src={image} alt={name} />
-  ) : (
-    <span>{image}</span>
-  )}
-</div>
+        <ImageCarousel images={images} alt={name} variant="card" />
+      </div>
 
       <div className="product-info">
         <h3>{name}</h3>

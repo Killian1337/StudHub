@@ -1,5 +1,8 @@
 package com.studhub.backend.marketplace;
 
+import java.sql.Array;
+import java.sql.PreparedStatement;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,33 +13,114 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class OffreRepository {
 
+    private static final String SELECT_OFFRE =
+        "SELECT o.id_offre, o.titre, o.description, o.prix, o.disponible, o.date_publication, " +
+        "o.id_matricule_ecam, o.categorie, o.etat, o.images, " +
+        "u.prenom AS vendeur_prenom, u.nom AS vendeur_nom, " +
+        "av.note_moyenne, COALESCE(av.nb_avis, 0) AS nb_avis " +
+        "FROM \"Offres_marketplace\" o " +
+        "JOIN \"Utilisateur\" u ON u.id_matricule_ecam = o.id_matricule_ecam " +
+        "LEFT JOIN (" +
+        "  SELECT id_vendeur, AVG(note)::double precision AS note_moyenne, COUNT(*)::int AS nb_avis " +
+        "  FROM \"Avis_marketplace\" GROUP BY id_vendeur" +
+        ") av ON av.id_vendeur = o.id_matricule_ecam ";
+
     private final JdbcTemplate jdbc;
 
     public OffreRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    private static final RowMapper<Offre> MAPPER = (rs, n) -> new Offre(
-        rs.getInt("id_offre"),
-        rs.getString("titre"),
-        rs.getString("description"),
-        rs.getInt("prix"),
-        rs.getBoolean("disponible"),
-        rs.getTimestamp("date_publication").toLocalDateTime(),
-        rs.getInt("id_matricule_ecam"));
+    private static String formaterNomVendeur(String prenom, String nom, int matricule) {
+        String p = prenom != null ? prenom.trim() : "";
+        String n = nom != null ? nom.trim() : "";
+        if (p.isEmpty() && n.isEmpty()) {
+            return "Étudiant #" + matricule;
+        }
+        if (n.isEmpty()) {
+            return p;
+        }
+        String initiale = n.substring(0, 1).toUpperCase() + ".";
+        return p.isEmpty() ? initiale : p + " " + initiale;
+    }
+
+    private static final RowMapper<Offre> MAPPER = (rs, n) -> {
+        Array sqlArray = rs.getArray("images");
+        List<String> images = List.of();
+        if (sqlArray != null) {
+            Object raw = sqlArray.getArray();
+            if (raw instanceof String[] arr) {
+                images = Arrays.asList(arr);
+            }
+        }
+        int matricule = rs.getInt("id_matricule_ecam");
+        String vendeurNomAffiche = formaterNomVendeur(
+            rs.getString("vendeur_prenom"),
+            rs.getString("vendeur_nom"),
+            matricule);
+
+        Double noteVendeur = (Double) rs.getObject("note_moyenne");
+        int nbAvisVendeur = rs.getInt("nb_avis");
+
+        return new Offre(
+            rs.getInt("id_offre"),
+            rs.getString("titre"),
+            rs.getString("description"),
+            rs.getInt("prix"),
+            rs.getBoolean("disponible"),
+            rs.getTimestamp("date_publication").toLocalDateTime(),
+            matricule,
+            vendeurNomAffiche,
+            noteVendeur,
+            nbAvisVendeur,
+            rs.getString("categorie"),
+            rs.getString("etat"),
+            images);
+    };
 
     public int creer(int matricule, OffreRequest o) {
-        return jdbc.queryForObject(
-            "INSERT INTO \"Offres_marketplace\" (titre, description, prix, disponible, date_publication, id_matricule_ecam) " +
-            "VALUES (?, ?, ?, true, now(), ?) RETURNING id_offre",
-            Integer.class, o.titre(), o.description(), o.prix(), matricule);
+        return creer(matricule, o.titre(), o.description(), o.prix(), null, "Bon état", List.of());
+    }
+
+    public int creer(int matricule, String titre, String description, int prix,
+                     String categorie, String etat, List<String> images) {
+        List<String> listeImages = images != null ? images : List.of();
+        String etatFinal = (etat == null || etat.isBlank()) ? "Bon état" : etat.trim();
+        String categorieFinale = (categorie == null || categorie.isBlank()) ? null : categorie.trim();
+
+        return jdbc.execute(
+            conn -> {
+                PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO \"Offres_marketplace\" " +
+                    "(titre, description, prix, disponible, date_publication, id_matricule_ecam, categorie, etat, images) " +
+                    "VALUES (?, ?, ?, true, now(), ?, ?, ?, ?) RETURNING id_offre");
+                ps.setString(1, titre);
+                ps.setString(2, description);
+                ps.setInt(3, prix);
+                ps.setInt(4, matricule);
+                ps.setString(5, categorieFinale);
+                ps.setString(6, etatFinal);
+                ps.setArray(7, conn.createArrayOf("text", listeImages.toArray(String[]::new)));
+                return ps;
+            },
+            (PreparedStatement ps) -> {
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            });
     }
 
     public List<Offre> listerDisponibles() {
         return jdbc.query(
-            "SELECT * FROM \"Offres_marketplace\" WHERE disponible = true ORDER BY date_publication DESC", MAPPER);
+            SELECT_OFFRE + "WHERE o.disponible = true ORDER BY o.date_publication DESC", MAPPER);
+    }
+
+    public List<Offre> listerParVendeur(int matricule) {
+        return jdbc.query(
+            SELECT_OFFRE + "WHERE o.id_matricule_ecam = ? ORDER BY o.date_publication DESC", MAPPER, matricule);
     }
 
     public Optional<Offre> trouverParId(int id) {
-        return jdbc.query("SELECT * FROM \"Offres_marketplace\" WHERE id_offre = ?", MAPPER, id)
+        return jdbc.query(SELECT_OFFRE + "WHERE o.id_offre = ?", MAPPER, id)
             .stream().findFirst();
     }
 
@@ -45,5 +129,12 @@ public class OffreRepository {
         return jdbc.update(
             "UPDATE \"Offres_marketplace\" SET disponible = false WHERE id_offre = ? AND disponible = true",
             id) == 1;
+    }
+
+    /** Supprime une offre uniquement si elle appartient au vendeur et n'est pas encore vendue. */
+    public boolean supprimerDisponible(int idOffre, int matriculeVendeur) {
+        return jdbc.update(
+            "DELETE FROM \"Offres_marketplace\" WHERE id_offre = ? AND id_matricule_ecam = ? AND disponible = true",
+            idOffre, matriculeVendeur) == 1;
     }
 }
