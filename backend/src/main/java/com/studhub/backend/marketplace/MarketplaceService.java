@@ -1,5 +1,7 @@
 package com.studhub.backend.marketplace;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,19 +43,84 @@ public class MarketplaceService {
 
         Utilisateur acheteur = utilisateurRepo.trouverParMatricule(matriculeAcheteur)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Acheteur introuvable"));
-        Utilisateur vendeur = utilisateurRepo.trouverParMatricule(offre.idMatriculeEcam())
+        utilisateurRepo.trouverParMatricule(offre.idMatriculeEcam())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vendeur introuvable"));
 
         // Réserve l'offre en premier : un seul acheteur peut réussir
         if (!offreRepo.marquerIndisponible(idOffre)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Offre déjà vendue");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Offre déjà réservée ou vendue");
         }
 
-        // Si le solde est insuffisant, l'exception annule aussi le marquage ci-dessus
-        tokenService.transferer(acheteur.idPortefeuille(), vendeur.idPortefeuille(),
-                                offre.prix(), "ACHAT_OFFRE");
+        // Crée la transaction en attente de double validation puis bloque les tokens en séquestre.
+        // Si le solde est insuffisant, l'exception rollback aussi le marquage et la transaction.
+        int idTransaction = transactionRepo.enregistrer(idOffre, matriculeAcheteur, offre.prix(), "EN_SEQUESTRE");
+        tokenService.bloquerMarketplace(acheteur.idPortefeuille(), offre.prix(), idTransaction);
+        return idTransaction;
+    }
 
-        return transactionRepo.enregistrer(idOffre, matriculeAcheteur, offre.prix(), "VALIDE");
+    /**
+     * Double validation lors de la rencontre : acheteur ET vendeur doivent confirmer.
+     * Dès que la 2e partie valide, le séquestre est libéré vers le vendeur (moins la commission banque).
+     */
+    @Transactional
+    public String validerTransaction(int matriculeDemandeur, int idTransaction) {
+        TransactionMarketplace tx = transactionRepo.trouverParId(idTransaction)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction introuvable"));
+
+        boolean estAcheteur = tx.idMatriculeEcam() == matriculeDemandeur;
+        boolean estVendeur = tx.idVendeur() == matriculeDemandeur;
+        if (!estAcheteur && !estVendeur) {
+            throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN, "Vous n'êtes pas concerné par cette transaction");
+        }
+        if (!"EN_SEQUESTRE".equals(tx.statut())) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "Cette transaction n'est plus en attente de validation");
+        }
+
+        boolean enregistre = estAcheteur
+            ? transactionRepo.marquerValideAcheteur(idTransaction)
+            : transactionRepo.marquerValideVendeur(idTransaction);
+        if (!enregistre) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "Vous avez déjà confirmé cette remise");
+        }
+
+        if (transactionRepo.finaliserSiDoubleValidation(idTransaction)) {
+            Utilisateur vendeur = utilisateurRepo.trouverParMatricule(tx.idVendeur())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vendeur introuvable"));
+            tokenService.libererMarketplace(idTransaction, vendeur.idPortefeuille());
+            return "Remise confirmée par les deux parties : les tokens ont été versés au vendeur";
+        }
+
+        return "Votre validation est enregistrée : en attente de la confirmation de l'autre partie";
+    }
+
+    /**
+     * Annule une transaction encore en séquestre (par l'acheteur ou le vendeur) :
+     * rembourse intégralement l'acheteur et remet l'annonce en ligne.
+     */
+    @Transactional
+    public String annulerTransaction(int matriculeDemandeur, int idTransaction) {
+        TransactionMarketplace tx = transactionRepo.trouverParId(idTransaction)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction introuvable"));
+
+        boolean estAcheteur = tx.idMatriculeEcam() == matriculeDemandeur;
+        boolean estVendeur = tx.idVendeur() == matriculeDemandeur;
+        if (!estAcheteur && !estVendeur) {
+            throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN, "Vous n'êtes pas concerné par cette transaction");
+        }
+        if (!transactionRepo.annulerSiEnSequestre(idTransaction)) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "Cette transaction ne peut plus être annulée");
+        }
+
+        Utilisateur acheteur = utilisateurRepo.trouverParMatricule(tx.idMatriculeEcam())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Acheteur introuvable"));
+        tokenService.rembourserMarketplace(idTransaction, acheteur.idPortefeuille());
+        offreRepo.marquerDisponible(tx.idOffre());
+        return "Transaction annulée : les tokens en séquestre ont été remboursés et l'annonce remise en ligne";
     }
 
     /**
@@ -102,7 +169,13 @@ public class MarketplaceService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vous ne pouvez supprimer que vos propres annonces");
         }
         if (!offre.disponible()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Impossible de supprimer une annonce déjà vendue");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Impossible de supprimer une annonce déjà réservée ou vendue");
+        }
+        if (offreRepo.aDesTransactions(idOffre)) {
+            if (!offreRepo.marquerIndisponible(idOffre)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "L'annonce a changé d'état");
+            }
+            return;
         }
         if (!offreRepo.supprimerDisponible(idOffre, matriculeDemandeur)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "L'annonce a changé d'état");
@@ -111,5 +184,23 @@ public class MarketplaceService {
         if (offre.images() != null) {
             offre.images().forEach(stockageImage::supprimerSilencieusement);
         }
+    }
+
+    /** Profil public d'un vendeur : nom affiché (Prénom N.), note moyenne, ventes, annonces en ligne et avis. */
+    public VendeurProfileResponse profilVendeur(int matricule) {
+        Utilisateur vendeur = utilisateurRepo.trouverParMatricule(matricule)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vendeur introuvable"));
+
+        String nomAffiche = OffreRepository.formaterNomVendeur(
+            vendeur.prenom(), vendeur.nom(), vendeur.idMatriculeEcam());
+        List<Offre> offresDisponibles = offreRepo.listerDisponiblesParVendeur(matricule);
+        List<VendeurProfileResponse.AvisPublic> avis = avisRepo.listerParVendeur(matricule);
+        int nbVentes = offreRepo.compterVentesParVendeur(matricule);
+        Double noteMoyenne = avis.isEmpty()
+            ? null
+            : avis.stream().mapToInt(VendeurProfileResponse.AvisPublic::note).average().orElse(0.0);
+
+        return new VendeurProfileResponse(
+            matricule, nomAffiche, noteMoyenne, avis.size(), nbVentes, offresDisponibles, avis);
     }
 }

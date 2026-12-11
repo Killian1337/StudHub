@@ -93,7 +93,9 @@ CREATE TABLE public."Enregistrement_marketplace" (
     montant integer NOT NULL,
     statut text NOT NULL,
     id_offre integer NOT NULL,
-    id_matricule_ecam integer NOT NULL
+    id_matricule_ecam integer NOT NULL,
+    valide_acheteur boolean DEFAULT false NOT NULL,
+    valide_vendeur boolean DEFAULT false NOT NULL
 );
 
 
@@ -164,6 +166,7 @@ CREATE TABLE public."Mouvement_token" (
     id_portefeuille_emetteur integer,
     id_portefeuille_destinataire integer,
     id_seance integer,
+    id_transaction integer,
     CONSTRAINT chk_montant_positif CHECK ((montant > 0)),
     CONSTRAINT chk_mouvement_distincts CHECK ((id_portefeuille_emetteur IS DISTINCT FROM id_portefeuille_destinataire)),
     CONSTRAINT chk_mouvement_parties CHECK (((motif = 'GENESIS'::text) OR ((id_portefeuille_emetteur IS NOT NULL) AND (id_portefeuille_destinataire IS NOT NULL))))
@@ -733,6 +736,11 @@ ALTER TABLE ONLY public."Avis_marketplace"
 
 ALTER TABLE ONLY public."Avis_marketplace"
     ADD CONSTRAINT "FK_avis_vendeur" FOREIGN KEY (id_vendeur) REFERENCES public."Utilisateur"(id_matricule_ecam);
+
+ALTER TABLE ONLY public."Mouvement_token"
+    ADD CONSTRAINT fk_mouvement_transaction FOREIGN KEY (id_transaction) REFERENCES public."Enregistrement_marketplace"(id_transaction);
+
+CREATE INDEX idx_mouvement_transaction ON public."Mouvement_token" USING btree (id_transaction);
 
 
 --

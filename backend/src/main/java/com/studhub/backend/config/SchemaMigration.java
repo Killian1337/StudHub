@@ -36,5 +36,22 @@ public class SchemaMigration implements CommandLineRunner {
             "CONSTRAINT chk_avis_pas_soi_meme CHECK (id_acheteur <> id_vendeur))");
         jdbc.execute(
             "CREATE INDEX IF NOT EXISTS idx_avis_vendeur ON \"Avis_marketplace\" (id_vendeur)");
+        jdbc.execute(
+            "ALTER TABLE \"Enregistrement_marketplace\" ADD COLUMN IF NOT EXISTS valide_acheteur boolean DEFAULT false NOT NULL");
+        jdbc.execute(
+            "ALTER TABLE \"Enregistrement_marketplace\" ADD COLUMN IF NOT EXISTS valide_vendeur boolean DEFAULT false NOT NULL");
+        jdbc.execute(
+            "UPDATE \"Enregistrement_marketplace\" SET valide_acheteur = true, valide_vendeur = true " +
+            "WHERE statut = 'VALIDE' AND (valide_acheteur = false OR valide_vendeur = false)");
+        jdbc.execute(
+            "ALTER TABLE \"Mouvement_token\" ADD COLUMN IF NOT EXISTS id_transaction integer");
+        jdbc.execute(
+            "DO $$ BEGIN " +
+            "IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_mouvement_transaction') THEN " +
+            "ALTER TABLE \"Mouvement_token\" ADD CONSTRAINT fk_mouvement_transaction " +
+            "FOREIGN KEY (id_transaction) REFERENCES \"Enregistrement_marketplace\"(id_transaction); " +
+            "END IF; END $$;");
+        jdbc.execute(
+            "CREATE INDEX IF NOT EXISTS idx_mouvement_transaction ON \"Mouvement_token\" (id_transaction)");
     }
 }

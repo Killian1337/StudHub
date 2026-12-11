@@ -57,6 +57,32 @@ export type BackendTransactionMarketplace = {
   idOffre: number
   idMatriculeEcam: number
   noteDonnee: number | null
+  valideAcheteur: boolean
+  valideVendeur: boolean
+  idVendeur: number
+  titreOffre: string
+  imageOffre: string | null
+  acheteurNomAffiche: string
+  vendeurNomAffiche: string
+}
+
+export type BackendAvisPublic = {
+  idTransaction: number
+  note: number
+  commentaire: string | null
+  dateAvis: string
+  acheteurNomAffiche: string
+  titreOffre: string
+}
+
+export type BackendVendeurProfile = {
+  idMatriculeEcam: number
+  nomAffiche: string
+  noteMoyenne: number | null
+  nbAvis: number
+  nbVentes: number
+  offresDisponibles: BackendOffre[]
+  avis: BackendAvisPublic[]
 }
 
 export type BackendMatiere = {

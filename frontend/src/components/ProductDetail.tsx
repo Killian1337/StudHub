@@ -1,5 +1,14 @@
 import { useState } from 'react'
-import { ArrowLeft, Coins, User, Tag, ShoppingCart, Star } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronRight,
+  Coins,
+  User,
+  Tag,
+  ShoppingCart,
+  ShieldCheck,
+  Star,
+} from 'lucide-react'
 import type { Product } from '../types/Product'
 import type { LoggedUser } from './Auth'
 import ImageCarousel from './ImageCarousel'
@@ -10,6 +19,7 @@ type ProductDetailProps = {
   onBack: () => void
   onBuy: (productId: number) => Promise<void>
   onRequireAuth: () => void
+  onViewSeller: (sellerMatricule: number) => void
 }
 
 function ProductDetail({
@@ -18,6 +28,7 @@ function ProductDetail({
   onBack,
   onBuy,
   onRequireAuth,
+  onViewSeller,
 }: ProductDetailProps) {
   const [buying, setBuying] = useState(false)
   const [error, setError] = useState('')
@@ -86,33 +97,59 @@ function ProductDetail({
               </div>
             </div>
 
-            <div className="detail-attribute detail-seller-card">
-              <User size={22} />
-              <div>
-                <small>Vendeur</small>
-                <strong>{product.seller}</strong>
-                <div className="seller-rating">
-                  <Star
-                    size={15}
-                    className={
-                      product.sellerRating !== null &&
-                      product.sellerReviewCount > 0
-                        ? 'star-filled'
-                        : 'star-empty'
-                    }
-                  />
-                  {product.sellerRating !== null &&
-                  product.sellerReviewCount > 0 ? (
-                    <span>
-                      {product.sellerRating.toFixed(1)} / 5 (
-                      {product.sellerReviewCount} avis)
-                    </span>
-                  ) : (
-                    <span>Nouveau vendeur · Aucun avis</span>
-                  )}
+            {product.sellerMatricule !== undefined ? (
+              <button
+                type="button"
+                className="detail-attribute detail-seller-card detail-seller-clickable"
+                aria-label={
+                  currentUser
+                    ? `Voir le profil de ${product.seller}`
+                    : 'Se connecter pour voir le profil du vendeur'
+                }
+                onClick={() => {
+                  if (!currentUser) {
+                    onRequireAuth()
+                    return
+                  }
+                  onViewSeller(product.sellerMatricule!)
+                }}
+              >
+                <User size={22} />
+                <div className="detail-seller-content">
+                  <small>Vendeur</small>
+                  <strong>{product.seller}</strong>
+                  <div className="seller-rating">
+                    <Star
+                      size={15}
+                      className={
+                        product.sellerRating !== null &&
+                        product.sellerReviewCount > 0
+                          ? 'star-filled'
+                          : 'star-empty'
+                      }
+                    />
+                    {product.sellerRating !== null &&
+                    product.sellerReviewCount > 0 ? (
+                      <span>
+                        {product.sellerRating.toFixed(1)} / 5 (
+                        {product.sellerReviewCount} avis)
+                      </span>
+                    ) : (
+                      <span>Nouveau vendeur · Aucun avis</span>
+                    )}
+                  </div>
+                </div>
+                <ChevronRight size={18} className="detail-seller-chevron" />
+              </button>
+            ) : (
+              <div className="detail-attribute detail-seller-card">
+                <User size={22} />
+                <div>
+                  <small>Vendeur</small>
+                  <strong>{product.seller}</strong>
                 </div>
               </div>
-            </div>
+            )}
           </div>
 
           <h3>Description</h3>
@@ -140,9 +177,21 @@ function ProductDetail({
               {!currentUser
                 ? 'Se connecter pour acheter'
                 : buying
-                  ? 'Achat en cours...'
-                  : `Acheter pour ${product.price} tokens`}
+                  ? 'Placement en séquestre...'
+                  : `Réserver pour ${product.price} tokens (séquestre)`}
             </button>
+          )}
+
+          {!isOwnOffer && (
+            <div className="escrow-info-box">
+              <ShieldCheck size={18} />
+              <p>
+                <strong>Paiement sécurisé par séquestre :</strong> vos tokens
+                sont bloqués par la plateforme et versés au vendeur uniquement
+                lorsque <strong>vous et le vendeur</strong> validez la remise
+                lors de la rencontre (depuis <em>Mon profil</em>).
+              </p>
+            </div>
           )}
         </div>
       </div>

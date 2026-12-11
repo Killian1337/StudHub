@@ -54,6 +54,11 @@ public class MarketplaceController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Offre introuvable"));
     }
 
+    @GetMapping("/vendeurs/{matricule}")
+    public VendeurProfileResponse profilVendeur(@PathVariable int matricule) {
+        return service.profilVendeur(matricule);
+    }
+
     @GetMapping("/images/{nom}")
     public ResponseEntity<Resource> image(@PathVariable String nom) {
         Resource ressource = stockageImage.charger(nom);
@@ -119,6 +124,21 @@ public class MarketplaceController {
     @GetMapping("/achats")
     public List<TransactionMarketplace> achats(@AuthenticationPrincipal Jwt jwt) {
         return transactionRepo.listerParAcheteur(Integer.parseInt(jwt.getSubject()));
+    }
+
+    @GetMapping("/ventes")
+    public List<TransactionMarketplace> ventes(@AuthenticationPrincipal Jwt jwt) {
+        return transactionRepo.listerParVendeur(Integer.parseInt(jwt.getSubject()));
+    }
+
+    @PostMapping("/transactions/{id}/valider")
+    public String valider(@PathVariable int id, @AuthenticationPrincipal Jwt jwt) {
+        return service.validerTransaction(Integer.parseInt(jwt.getSubject()), id);
+    }
+
+    @PostMapping("/transactions/{id}/annuler")
+    public String annuler(@PathVariable int id, @AuthenticationPrincipal Jwt jwt) {
+        return service.annulerTransaction(Integer.parseInt(jwt.getSubject()), id);
     }
 
     @GetMapping("/mes-offres")

@@ -29,7 +29,7 @@ public class OffreRepository {
 
     public OffreRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    private static String formaterNomVendeur(String prenom, String nom, int matricule) {
+    static String formaterNomVendeur(String prenom, String nom, int matricule) {
         String p = prenom != null ? prenom.trim() : "";
         String n = nom != null ? nom.trim() : "";
         if (p.isEmpty() && n.isEmpty()) {
@@ -119,16 +119,44 @@ public class OffreRepository {
             SELECT_OFFRE + "WHERE o.id_matricule_ecam = ? ORDER BY o.date_publication DESC", MAPPER, matricule);
     }
 
+    public List<Offre> listerDisponiblesParVendeur(int matricule) {
+        return jdbc.query(
+            SELECT_OFFRE + "WHERE o.id_matricule_ecam = ? AND o.disponible = true ORDER BY o.date_publication DESC",
+            MAPPER, matricule);
+    }
+
+    public int compterVentesParVendeur(int matricule) {
+        Integer n = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM \"Enregistrement_marketplace\" t " +
+            "JOIN \"Offres_marketplace\" o ON o.id_offre = t.id_offre " +
+            "WHERE o.id_matricule_ecam = ? AND t.statut = 'VALIDE'",
+            Integer.class, matricule);
+        return n == null ? 0 : n;
+    }
+
     public Optional<Offre> trouverParId(int id) {
         return jdbc.query(SELECT_OFFRE + "WHERE o.id_offre = ?", MAPPER, id)
             .stream().findFirst();
     }
 
-    /** Marque l'offre vendue. Renvoie false si elle ne l'était plus disponible (déjà achetée). */
+    /** Marque l'offre réservée / vendue. Renvoie false si elle n'était plus disponible. */
     public boolean marquerIndisponible(int id) {
         return jdbc.update(
             "UPDATE \"Offres_marketplace\" SET disponible = false WHERE id_offre = ? AND disponible = true",
             id) == 1;
+    }
+
+    /** Remet l'offre en ligne suite à l'annulation d'une transaction en séquestre. */
+    public void marquerDisponible(int id) {
+        jdbc.update("UPDATE \"Offres_marketplace\" SET disponible = true WHERE id_offre = ?", id);
+    }
+
+    /** Indique si l'offre est déjà référencée par une transaction (ex. annulée). */
+    public boolean aDesTransactions(int idOffre) {
+        Integer n = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM \"Enregistrement_marketplace\" WHERE id_offre = ?",
+            Integer.class, idOffre);
+        return n != null && n > 0;
     }
 
     /** Supprime une offre uniquement si elle appartient au vendeur et n'est pas encore vendue. */

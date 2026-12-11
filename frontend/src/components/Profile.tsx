@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   LogOut,
   ShoppingBag,
@@ -8,6 +8,9 @@ import {
   Trash2,
   Wallet,
   CheckCircle2,
+  Clock,
+  ShieldCheck,
+  XCircle,
   Search,
   ImageOff,
   Package,
@@ -33,10 +36,17 @@ type ProfileProps = {
   onMarketplaceChanged: () => void
 }
 
-type AchatAvecTitre = BackendTransactionMarketplace & {
-  titreOffre: string
-  vendeurNom: string
-  imageOffre: string | null
+function libelleStatutTransaction(statut: string, role: 'buyer' | 'seller'): string {
+  switch (statut) {
+    case 'EN_SEQUESTRE':
+      return 'En séquestre (attente rencontre)'
+    case 'VALIDE':
+      return role === 'buyer' ? 'Achat validé' : 'Vente validée'
+    case 'ANNULEE':
+      return 'Annulée (remboursée)'
+    default:
+      return statut
+  }
 }
 
 function OfferImage({
@@ -77,13 +87,15 @@ function Profile({
 }: ProfileProps) {
   const [profil, setProfil] = useState<BackendUtilisateur | null>(null)
   const [solde, setSolde] = useState<number | null>(null)
-  const [achats, setAchats] = useState<AchatAvecTitre[]>([])
+  const [achats, setAchats] = useState<BackendTransactionMarketplace[]>([])
+  const [ventes, setVentes] = useState<BackendTransactionMarketplace[]>([])
   const [mesOffres, setMesOffres] = useState<BackendOffre[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [actionMessage, setActionMessage] = useState('')
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [ratingTxId, setRatingTxId] = useState<number | null>(null)
+  const [busyTxId, setBusyTxId] = useState<number | null>(null)
 
   const [search, setSearch] = useState('')
   const [offerFilter, setOfferFilter] = useState('all')
@@ -94,120 +106,62 @@ function Profile({
     note: number
   } | null>(null)
 
-  useEffect(() => {
-    setProfil(null)
-    setSolde(null)
-    setAchats([])
-    setMesOffres([])
-    setError('')
-    setActionMessage('')
-
+  const chargerDonnees = useCallback(async () => {
     if (!currentUser?.token) {
+      setProfil(null)
+      setSolde(null)
+      setAchats([])
+      setVentes([])
+      setMesOffres([])
       setLoading(false)
       return
     }
 
-    let cancelled = false
     setLoading(true)
-
-    Promise.all([
-      apiRequest<BackendUtilisateur>('/utilisateurs/moi', {
-        token: currentUser.token,
-      }),
-      apiRequest<BackendSoldeResponse>('/tokens/solde', {
-        token: currentUser.token,
-      }),
-      apiRequest<BackendTransactionMarketplace[]>('/marketplace/achats', {
-        token: currentUser.token,
-      }),
-      apiRequest<BackendOffre[]>('/marketplace/mes-offres', {
-        token: currentUser.token,
-      }),
-    ])
-      .then(async ([user, soldeRes, transactions, offres]) => {
-        if (cancelled) return
-
-        setProfil(user)
-        setSolde(soldeRes.solde)
-        setMesOffres(offres)
-
-        const idsUniques = Array.from(
-          new Set(transactions.map((t) => t.idOffre))
-        )
-
-        const infosParId = new Map<
-          number,
-          {
-            titre: string
-            vendeur: string
-            image: string | null
-          }
-        >()
-
-        await Promise.all(
-          idsUniques.map(async (idOffre) => {
-            try {
-              const offre = await apiRequest<BackendOffre>(
-                `/marketplace/offres/${idOffre}`,
-                { token: currentUser.token }
-              )
-
-              infosParId.set(idOffre, {
-                titre: offre.titre,
-                vendeur:
-                  offre.vendeurNomAffiche ||
-                  `Étudiant #${offre.idMatriculeEcam}`,
-                image: offre.images?.[0] ?? null,
-              })
-            } catch {
-              infosParId.set(idOffre, {
-                titre: `Offre #${idOffre}`,
-                vendeur: 'Vendeur',
-                image: null,
-              })
-            }
-          })
-        )
-
-        if (cancelled) return
-
-        setAchats(
-          transactions.map((t) => {
-            const info = infosParId.get(t.idOffre)
-
-            return {
-              ...t,
-              titreOffre: info?.titre ?? `Offre #${t.idOffre}`,
-              vendeurNom: info?.vendeur ?? 'Vendeur',
-              imageOffre: info?.image ?? null,
-            }
-          })
-        )
-      })
-      .catch((err) => {
-        if (cancelled) return
-
-        if (err instanceof ApiError && err.status === 401) {
-          onUnauthorized()
-          return
-        }
-
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Impossible de charger votre profil.'
-        )
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      cancelled = true
+    setError('')
+    try {
+      const [user, soldeRes, achatsList, ventesList, offres] =
+        await Promise.all([
+          apiRequest<BackendUtilisateur>('/utilisateurs/moi', {
+            token: currentUser.token,
+          }),
+          apiRequest<BackendSoldeResponse>('/tokens/solde', {
+            token: currentUser.token,
+          }),
+          apiRequest<BackendTransactionMarketplace[]>('/marketplace/achats', {
+            token: currentUser.token,
+          }),
+          apiRequest<BackendTransactionMarketplace[]>('/marketplace/ventes', {
+            token: currentUser.token,
+          }),
+          apiRequest<BackendOffre[]>('/marketplace/mes-offres', {
+            token: currentUser.token,
+          }),
+        ])
+      setProfil(user)
+      setSolde(soldeRes.solde)
+      setAchats(achatsList)
+      setVentes(ventesList)
+      setMesOffres(offres)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized()
+        return
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de charger votre profil.'
+      )
+    } finally {
+      setLoading(false)
     }
   }, [currentUser?.token, onUnauthorized])
+
+  useEffect(() => {
+    setActionMessage('')
+    chargerDonnees()
+  }, [chargerDonnees])
 
   useEffect(() => {
     setSearch('')
@@ -257,6 +211,84 @@ function Profile({
       )
     } finally {
       setDeletingId(null)
+    }
+  }
+
+  async function handleValidateTransaction(idTransaction: number) {
+    if (!currentUser?.token || busyTxId !== null) return
+    setError('')
+    setActionMessage('')
+    setBusyTxId(idTransaction)
+    try {
+      const msg = await apiRequest<string>(
+        `/marketplace/transactions/${idTransaction}/valider`,
+        {
+          method: 'POST',
+          token: currentUser.token,
+        }
+      )
+      setActionMessage(
+        typeof msg === 'string' && msg
+          ? msg
+          : 'Validation enregistrée.'
+      )
+      await chargerDonnees()
+      onMarketplaceChanged()
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized()
+        return
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de valider cette remise.'
+      )
+    } finally {
+      setBusyTxId(null)
+    }
+  }
+
+  async function handleCancelTransaction(
+    idTransaction: number,
+    titre: string
+  ) {
+    if (!currentUser?.token || busyTxId !== null) return
+    const confirmed = window.confirm(
+      `Annuler la transaction pour « ${titre} » ? Les tokens en séquestre seront remboursés à l'acheteur et l'annonce remise en ligne.`
+    )
+    if (!confirmed) return
+
+    setError('')
+    setActionMessage('')
+    setBusyTxId(idTransaction)
+    try {
+      const msg = await apiRequest<string>(
+        `/marketplace/transactions/${idTransaction}/annuler`,
+        {
+          method: 'POST',
+          token: currentUser.token,
+        }
+      )
+      setActionMessage(
+        typeof msg === 'string' && msg
+          ? msg
+          : 'Transaction annulée et tokens remboursés.'
+      )
+      await chargerDonnees()
+      onMarketplaceChanged()
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized()
+        return
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Impossible d'annuler cette transaction."
+      )
+    } finally {
+      setBusyTxId(null)
     }
   }
 
@@ -372,6 +404,7 @@ function Profile({
     .filter((achat) => {
       return (
         purchaseFilter === 'all' ||
+        (purchaseFilter === 'escrow' && achat.statut === 'EN_SEQUESTRE') ||
         (purchaseFilter === 'rated' && achat.noteDonnee !== null) ||
         (purchaseFilter === 'unrated' &&
           achat.noteDonnee === null &&
@@ -383,6 +416,13 @@ function Profile({
         new Date(b.dateTransaction).getTime() -
         new Date(a.dateTransaction).getTime()
     )
+
+  const pendingSalesCount = ventes.filter(
+    (v) => v.statut === 'EN_SEQUESTRE'
+  ).length
+  const pendingPurchasesCount = achats.filter(
+    (a) => a.statut === 'EN_SEQUESTRE'
+  ).length
 
   return (
     <section className="profile-page">
@@ -635,6 +675,138 @@ function Profile({
             </div>
           )}
 
+          {/* MES VENTES (SÉQUESTRE & FINALISÉES) */}
+
+          {ventes.length > 0 && (
+            <>
+              <h3 className="transactions-heading profile-purchases-heading">
+                <ShieldCheck size={24} />
+                Mes ventes marketplace ({ventes.length}
+                {pendingSalesCount > 0
+                  ? ` · ${pendingSalesCount} en séquestre`
+                  : ''}
+                )
+              </h3>
+
+              <div className="profile-offers-list">
+                {ventes.map((vente) => {
+                  const isEscrow = vente.statut === 'EN_SEQUESTRE'
+                  const busy = busyTxId === vente.idTransaction
+
+                  return (
+                    <article
+                      className="profile-offer-card"
+                      key={`vente-${vente.idTransaction}`}
+                    >
+                      <OfferImage
+                        image={vente.imageOffre}
+                        title={vente.titreOffre}
+                      />
+
+                      <div className="profile-offer-content">
+                        <div className="profile-offer-badges">
+                          <span
+                            className={`status-pill ${
+                              vente.statut === 'VALIDE'
+                                ? 'status-open'
+                                : isEscrow
+                                  ? 'status-escrow'
+                                  : 'status-closed'
+                            }`}
+                          >
+                            {libelleStatutTransaction(vente.statut, 'seller')}
+                          </span>
+                        </div>
+
+                        <h3>{vente.titreOffre}</h3>
+
+                        <p className="profile-offer-meta">
+                          Acheteur : {vente.acheteurNomAffiche}
+                        </p>
+
+                        <p className="profile-offer-meta">
+                          <Calendar size={14} />
+                          {formatDateFr(vente.dateTransaction)}
+                        </p>
+
+                        {isEscrow && (
+                          <div className="escrow-checks">
+                            <span
+                              className={`escrow-check ${
+                                vente.valideVendeur ? 'done' : 'pending'
+                              }`}
+                            >
+                              {vente.valideVendeur ? (
+                                <CheckCircle2 size={14} />
+                              ) : (
+                                <Clock size={14} />
+                              )}
+                              Vous (vendeur) :{' '}
+                              {vente.valideVendeur ? 'Validé' : 'En attente'}
+                            </span>
+
+                            <span
+                              className={`escrow-check ${
+                                vente.valideAcheteur ? 'done' : 'pending'
+                              }`}
+                            >
+                              {vente.valideAcheteur ? (
+                                <CheckCircle2 size={14} />
+                              ) : (
+                                <Clock size={14} />
+                              )}
+                              Acheteur :{' '}
+                              {vente.valideAcheteur ? 'Validé' : 'En attente'}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="profile-offer-actions">
+                        <strong className="profile-offer-price">
+                          +{vente.montant} STK
+                        </strong>
+
+                        {isEscrow && (
+                          <div className="escrow-actions">
+                            {!vente.valideVendeur && (
+                              <button
+                                type="button"
+                                className="submit-button inline-action-btn"
+                                disabled={busyTxId !== null}
+                                onClick={() =>
+                                  handleValidateTransaction(vente.idTransaction)
+                                }
+                              >
+                                <CheckCircle2 size={15} />
+                                {busy ? 'Validation...' : 'Confirmer la remise'}
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              className="danger-button"
+                              disabled={busyTxId !== null}
+                              onClick={() =>
+                                handleCancelTransaction(
+                                  vente.idTransaction,
+                                  vente.titreOffre
+                                )
+                              }
+                            >
+                              <XCircle size={15} />
+                              Annuler
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            </>
+          )}
+
           {/* MES ACHATS */}
 
           <h3 className="transactions-heading profile-purchases-heading">
@@ -646,8 +818,12 @@ function Profile({
             <div className="category-buttons">
               {[
                 ['all', 'Tous les achats'],
-                ['rated', 'Déjà notés'],
+                [
+                  'escrow',
+                  `En séquestre (${pendingPurchasesCount})`,
+                ],
                 ['unrated', 'À noter'],
+                ['rated', 'Déjà notés'],
               ].map(([value, label]) => (
                 <button
                   key={value}
@@ -683,6 +859,8 @@ function Profile({
                   hoverRating?.txId === achat.idTransaction
                     ? hoverRating.note
                     : 0
+                const isEscrow = achat.statut === 'EN_SEQUESTRE'
+                const busy = busyTxId === achat.idTransaction
 
                 return (
                   <article
@@ -700,25 +878,57 @@ function Profile({
                           className={`status-pill ${
                             achat.statut === 'VALIDE'
                               ? 'status-open'
-                              : 'status-info'
+                              : isEscrow
+                                ? 'status-escrow'
+                                : 'status-closed'
                           }`}
                         >
-                          {achat.statut === 'VALIDE'
-                            ? 'Achat validé'
-                            : achat.statut}
+                          {libelleStatutTransaction(achat.statut, 'buyer')}
                         </span>
                       </div>
 
                       <h3>{achat.titreOffre}</h3>
 
                       <p className="profile-offer-meta">
-                        Vendeur : {achat.vendeurNom}
+                        Vendeur : {achat.vendeurNomAffiche}
                       </p>
 
                       <p className="profile-offer-meta">
                         <Calendar size={14} />
                         {formatDateFr(achat.dateTransaction)}
                       </p>
+
+                      {isEscrow && (
+                        <div className="escrow-checks">
+                          <span
+                            className={`escrow-check ${
+                              achat.valideAcheteur ? 'done' : 'pending'
+                            }`}
+                          >
+                            {achat.valideAcheteur ? (
+                              <CheckCircle2 size={14} />
+                            ) : (
+                              <Clock size={14} />
+                            )}
+                            Vous (acheteur) :{' '}
+                            {achat.valideAcheteur ? 'Validé' : 'En attente'}
+                          </span>
+
+                          <span
+                            className={`escrow-check ${
+                              achat.valideVendeur ? 'done' : 'pending'
+                            }`}
+                          >
+                            {achat.valideVendeur ? (
+                              <CheckCircle2 size={14} />
+                            ) : (
+                              <Clock size={14} />
+                            )}
+                            Vendeur :{' '}
+                            {achat.valideVendeur ? 'Validé' : 'En attente'}
+                          </span>
+                        </div>
+                      )}
 
                       {achat.statut === 'VALIDE' && (
                         <div className="purchase-rating">
@@ -787,6 +997,39 @@ function Profile({
                       <strong className="profile-purchase-price">
                         -{achat.montant} STK
                       </strong>
+
+                      {isEscrow && (
+                        <div className="escrow-actions">
+                          {!achat.valideAcheteur && (
+                            <button
+                              type="button"
+                              className="submit-button inline-action-btn"
+                              disabled={busyTxId !== null}
+                              onClick={() =>
+                                handleValidateTransaction(achat.idTransaction)
+                              }
+                            >
+                              <CheckCircle2 size={15} />
+                              {busy ? 'Validation...' : 'Confirmer la remise'}
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            className="danger-button"
+                            disabled={busyTxId !== null}
+                            onClick={() =>
+                              handleCancelTransaction(
+                                achat.idTransaction,
+                                achat.titreOffre
+                              )
+                            }
+                          >
+                            <XCircle size={15} />
+                            Annuler
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </article>
                 )

@@ -36,6 +36,14 @@ function libelleMotif(motif: string, incoming: boolean): string {
       return 'Dotation initiale'
     case 'ACHAT_OFFRE':
       return incoming ? 'Vente marketplace' : 'Achat marketplace'
+    case 'MARKETPLACE_BLOQUE':
+      return 'Séquestre marketplace'
+    case 'MARKETPLACE':
+      return incoming
+        ? 'Vente marketplace (séquestre libéré)'
+        : 'Achat marketplace'
+    case 'MARKETPLACE_REMBOURSE':
+      return 'Remboursement marketplace'
     case 'COMMISSION':
       return 'Commission plateforme'
     case 'ACHAT_COURS':
