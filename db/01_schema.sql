@@ -396,15 +396,6 @@ ALTER TABLE ONLY public."Enregistrement_marketplace"
 ALTER TABLE ONLY public."Avis_marketplace"
     ADD CONSTRAINT "Avis_marketplace_pkey" PRIMARY KEY (id_transaction);
 
-ALTER TABLE ONLY public."Avis_marketplace"
-    ADD CONSTRAINT "FK_avis_transaction" FOREIGN KEY (id_transaction) REFERENCES public."Enregistrement_marketplace"(id_transaction);
-
-ALTER TABLE ONLY public."Avis_marketplace"
-    ADD CONSTRAINT "FK_avis_acheteur" FOREIGN KEY (id_acheteur) REFERENCES public."Utilisateur"(id_matricule_ecam);
-
-ALTER TABLE ONLY public."Avis_marketplace"
-    ADD CONSTRAINT "FK_avis_vendeur" FOREIGN KEY (id_vendeur) REFERENCES public."Utilisateur"(id_matricule_ecam);
-
 CREATE INDEX idx_avis_vendeur ON public."Avis_marketplace" USING btree (id_vendeur);
 
 
@@ -728,6 +719,20 @@ ALTER TABLE ONLY public."Vote_cours"
 
 ALTER TABLE ONLY public."Mouvement_token"
     ADD CONSTRAINT fk_mouvement_seance FOREIGN KEY (id_seance) REFERENCES public."Seance_tutorat"(id_seance);
+
+
+--
+-- Name: Avis_marketplace FK_avis_*; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Avis_marketplace"
+    ADD CONSTRAINT "FK_avis_transaction" FOREIGN KEY (id_transaction) REFERENCES public."Enregistrement_marketplace"(id_transaction);
+
+ALTER TABLE ONLY public."Avis_marketplace"
+    ADD CONSTRAINT "FK_avis_acheteur" FOREIGN KEY (id_acheteur) REFERENCES public."Utilisateur"(id_matricule_ecam);
+
+ALTER TABLE ONLY public."Avis_marketplace"
+    ADD CONSTRAINT "FK_avis_vendeur" FOREIGN KEY (id_vendeur) REFERENCES public."Utilisateur"(id_matricule_ecam);
 
 
 --
