@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -9,12 +10,15 @@ import {
   ThumbsDown,
   ThumbsUp,
   Upload,
+  Search,
+  CheckCircle2,
 } from 'lucide-react'
 import {
   ApiError,
   apiDownloadFile,
   apiFormData,
   apiRequest,
+  formatDateFr,
   type BackendCours,
   type BackendMatiere,
 } from '../api/client'
@@ -36,6 +40,10 @@ function Cours({
   const [matieres, setMatieres] = useState<BackendMatiere[]>([])
   const [coursList, setCoursList] = useState<BackendCours[]>([])
   const [filterMatiere, setFilterMatiere] = useState('')
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [sort, setSort] = useState('recent')
+  const [purchasedIds, setPurchasedIds] = useState<number[]>([])
   const [loading, setLoading] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [titre, setTitre] = useState('')
@@ -50,8 +58,10 @@ function Cours({
 
   const chargerCours = useCallback(async () => {
     if (!currentUser?.token) return
+
     setLoading(true)
     setError('')
+
     try {
       const [mats, list] = await Promise.all([
         apiRequest<BackendMatiere[]>('/matieres', {
@@ -61,16 +71,20 @@ function Cours({
           token: currentUser.token,
         }),
       ])
+
       setMatieres(mats)
+
       if (mats.length > 0) {
         setIdMatiere((prev) => prev || String(mats[0].idMatiere))
       }
+
       setCoursList(list)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized()
         return
       }
+
       setError(
         err instanceof Error
           ? err.message
@@ -82,35 +96,60 @@ function Cours({
   }, [currentUser?.token, onUnauthorized])
 
   useEffect(() => {
+    setPurchasedIds([])
+  }, [currentUser?.matricule])
+
+  useEffect(() => {
     if (!currentUser?.token) {
       setCoursList([])
       setMatieres([])
       return
     }
+
     chargerCours()
   }, [currentUser?.token, chargerCours])
 
   const nomMatiere = (id: number) =>
-    matieres.find((m) => m.idMatiere === id)?.nomMatiere ?? `Matière #${id}`
+    matieres.find((m) => m.idMatiere === id)?.nomMatiere ??
+    `Matière #${id}`
 
   async function handleUploadCours(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
     if (!currentUser?.token) return
+
     setError('')
     setStatusMessage('')
+
+    if (!titre.trim()) {
+      setError('Veuillez renseigner un titre.')
+      return
+    }
 
     if (!fichier) {
       setError('Veuillez sélectionner un fichier PDF.')
       return
     }
 
+    if (!fichier.name.toLowerCase().endsWith('.pdf')) {
+      setError('Seuls les fichiers PDF sont acceptés.')
+      return
+    }
+
+    if (fichier.size > 10 * 1024 * 1024) {
+      setError('Le fichier PDF ne doit pas dépasser 10 Mo.')
+      return
+    }
+
     const numericPrice = Number(prix)
+
     if (!Number.isSafeInteger(numericPrice) || numericPrice < 0) {
       setError('Le prix doit être un entier positif ou nul.')
       return
     }
 
     const formData = new FormData()
+
     formData.append('titre', titre.trim())
     formData.append('description', description.trim())
     formData.append('prix', String(numericPrice))
@@ -118,22 +157,28 @@ function Cours({
     formData.append('fichier', fichier)
 
     setSubmitting(true)
+
     try {
       await apiFormData<number>('/cours', formData, currentUser.token)
+
       setTitre('')
       setDescription('')
       setPrix('10')
       setFichier(null)
       setShowForm(false)
       setStatusMessage('Cours PDF publié avec succès !')
+
       await chargerCours()
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized()
         return
       }
+
       setError(
-        err instanceof Error ? err.message : 'Impossible de déposer ce cours.'
+        err instanceof Error
+          ? err.message
+          : 'Impossible de déposer ce cours.'
       )
     } finally {
       setSubmitting(false)
@@ -141,26 +186,49 @@ function Cours({
   }
 
   async function handleAcheter(cours: BackendCours) {
-    if (!currentUser?.token) return
+    if (!currentUser?.token || busyId !== null) return
+
+    if (purchasedIds.includes(cours.idCours)) return
+
+    if (cours.prix > 0) {
+      const confirmed = window.confirm(
+        `Voulez-vous acheter « ${cours.titre} » pour ${cours.prix} tokens ?`
+      )
+
+      if (!confirmed) return
+    }
+
     setError('')
     setStatusMessage('')
     setBusyId(cours.idCours)
+
     try {
       await apiRequest<string>(`/cours/${cours.idCours}/acheter`, {
         method: 'POST',
         token: currentUser.token,
       })
+
+      setPurchasedIds((prev) =>
+        prev.includes(cours.idCours)
+          ? prev
+          : [...prev, cours.idCours]
+      )
+
       setStatusMessage(
         `Accès acquis pour « ${cours.titre} » ! Vous pouvez maintenant télécharger le PDF.`
       )
+
       onBalanceChanged()
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized()
         return
       }
+
       setError(
-        err instanceof Error ? err.message : "Impossible d'acheter ce cours."
+        err instanceof Error
+          ? err.message
+          : "Impossible d'acheter ce cours."
       )
     } finally {
       setBusyId(null)
@@ -168,21 +236,28 @@ function Cours({
   }
 
   async function handleTelecharger(cours: BackendCours) {
-    if (!currentUser?.token) return
+    if (!currentUser?.token || busyId !== null) return
+
     setError('')
     setStatusMessage('')
     setBusyId(cours.idCours)
+
     try {
       await apiDownloadFile(
         `/cours/${cours.idCours}/fichier`,
         currentUser.token,
         cours.nomOriginal || `cours-${cours.idCours}.pdf`
       )
+
+      setStatusMessage(
+        `Téléchargement de « ${cours.titre} » lancé.`
+      )
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized()
         return
       }
+
       setError(
         err instanceof Error
           ? err.message
@@ -194,16 +269,25 @@ function Cours({
   }
 
   async function handleVoter(cours: BackendCours, pour: boolean) {
-    if (!currentUser?.token) return
+    if (!currentUser?.token || busyId !== null) return
+
     setError('')
     setStatusMessage('')
     setBusyId(cours.idCours)
+
     try {
       const msg = await apiRequest<string>(
         `/cours/${cours.idCours}/voter?pour=${pour}`,
-        { method: 'POST', token: currentUser.token }
+        {
+          method: 'POST',
+          token: currentUser.token,
+        }
       )
-      setStatusMessage(typeof msg === 'string' && msg ? msg : 'Vote enregistré')
+
+      setStatusMessage(
+        typeof msg === 'string' && msg ? msg : 'Vote enregistré'
+      )
+
       onBalanceChanged()
       await chargerCours()
     } catch (err) {
@@ -211,8 +295,11 @@ function Cours({
         onUnauthorized()
         return
       }
+
       setError(
-        err instanceof Error ? err.message : 'Impossible de voter sur ce cours.'
+        err instanceof Error
+          ? err.message
+          : 'Impossible de voter sur ce cours.'
       )
     } finally {
       setBusyId(null)
@@ -223,11 +310,13 @@ function Cours({
     return (
       <section className="module-page">
         <h2>Cours & Fiches PDF</h2>
+
         <div className="auth-required-card">
           <p>
-            Connectez-vous pour consulter, télécharger ou partager vos synthèses
-            et fiches de révision en PDF.
+            Connectez-vous pour consulter, télécharger ou partager
+            vos synthèses et fiches de révision en PDF.
           </p>
+
           <button
             type="button"
             className="submit-button"
@@ -240,20 +329,53 @@ function Cours({
     )
   }
 
-  const filteredCours = filterMatiere
-    ? coursList.filter((c) => String(c.idMatiere) === filterMatiere)
-    : coursList
+  const filteredCours = coursList
+    .filter((c) => {
+      const query = search.trim().toLowerCase()
+
+      const matchesSearch =
+        c.titre.toLowerCase().includes(query) ||
+        (c.description ?? '').toLowerCase().includes(query) ||
+        nomMatiere(c.idMatiere).toLowerCase().includes(query)
+
+      const matchesMatiere =
+        !filterMatiere ||
+        String(c.idMatiere) === filterMatiere
+
+      const matchesFilter =
+        filter === 'all' ||
+        (filter === 'free' && c.prix === 0) ||
+        (filter === 'mine' && c.idAuteur === currentUser.matricule)
+
+      return matchesSearch && matchesMatiere && matchesFilter
+    })
+    .sort((a, b) => {
+      if (sort === 'price-asc') {
+        return a.prix - b.prix
+      }
+
+      if (sort === 'price-desc') {
+        return b.prix - a.prix
+      }
+
+      return (
+        new Date(b.dateDepot).getTime() -
+        new Date(a.dateDepot).getTime()
+      )
+    })
 
   return (
     <section className="module-page">
       <div className="module-header">
         <div>
           <h2>Cours & Fiches PDF</h2>
+
           <p>
-            Partagez vos synthèses PDF : à 3 votes positifs, l'auteur reçoit +10
-            tokens de récompense.
+            Partagez vos synthèses PDF : à 3 votes positifs,
+            l'auteur reçoit +10 tokens de récompense.
           </p>
         </div>
+
         <button
           type="button"
           className="submit-button"
@@ -273,6 +395,7 @@ function Cours({
           {statusMessage}
         </p>
       )}
+
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -284,7 +407,10 @@ function Cours({
           className="sell-form module-inline-form"
           onSubmit={handleUploadCours}
         >
-          <label htmlFor="cours-titre">Titre du cours *</label>
+          <label htmlFor="cours-titre">
+            Titre du cours *
+          </label>
+
           <input
             id="cours-titre"
             value={titre}
@@ -295,7 +421,10 @@ function Cours({
 
           <div className="module-form-row">
             <div>
-              <label htmlFor="cours-matiere">Matière *</label>
+              <label htmlFor="cours-matiere">
+                Matière *
+              </label>
+
               <select
                 id="cours-matiere"
                 value={idMatiere}
@@ -311,7 +440,10 @@ function Cours({
             </div>
 
             <div>
-              <label htmlFor="cours-prix">Prix (tokens, 0 = gratuit) *</label>
+              <label htmlFor="cours-prix">
+                Prix (tokens, 0 = gratuit) *
+              </label>
+
               <input
                 id="cours-prix"
                 type="number"
@@ -324,7 +456,10 @@ function Cours({
             </div>
           </div>
 
-          <label htmlFor="cours-desc">Description</label>
+          <label htmlFor="cours-desc">
+            Description
+          </label>
+
           <textarea
             id="cours-desc"
             rows={3}
@@ -333,23 +468,37 @@ function Cours({
             placeholder="Chapitres couverts, exercices corrigés..."
           />
 
-          <label htmlFor="cours-pdf">Fichier PDF (max 10 Mo) *</label>
+          <label htmlFor="cours-pdf">
+            Fichier PDF (max 10 Mo) *
+          </label>
+
           <input
             id="cours-pdf"
             type="file"
             accept="application/pdf,.pdf"
-            onChange={(event) => setFichier(event.target.files?.[0] ?? null)}
+            onChange={(event) =>
+              setFichier(event.target.files?.[0] ?? null)
+            }
             required
           />
+
+          {fichier && (
+            <p className="results-count">
+              {fichier.name} —{' '}
+              {(fichier.size / (1024 * 1024)).toFixed(2)} Mo
+            </p>
+          )}
 
           <div className="form-actions">
             <button
               type="button"
               className="cancel-button"
+              disabled={submitting}
               onClick={() => setShowForm(false)}
             >
               Annuler
             </button>
+
             <button
               type="submit"
               className="submit-button"
@@ -362,67 +511,168 @@ function Cours({
         </form>
       )}
 
-      <div className="module-toolbar">
+      <div className="forum-filters">
+        <div className="search-bar">
+          <Search size={22} />
+
+          <input
+            type="search"
+            aria-label="Rechercher un cours"
+            placeholder="Rechercher un cours, une matière..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+
+        <div className="category-buttons">
+          <button
+            type="button"
+            className={`category-button ${filter === 'all' ? 'selected' : ''}`}
+            aria-pressed={filter === 'all'}
+            onClick={() => setFilter('all')}
+          >
+            Tous les cours
+          </button>
+
+          <button
+            type="button"
+            className={`category-button ${filter === 'free' ? 'selected' : ''}`}
+            aria-pressed={filter === 'free'}
+            onClick={() => setFilter('free')}
+          >
+            Gratuits
+          </button>
+
+          <button
+            type="button"
+            className={`category-button ${filter === 'mine' ? 'selected' : ''}`}
+            aria-pressed={filter === 'mine'}
+            onClick={() => setFilter('mine')}
+          >
+            Mes publications
+          </button>
+        </div>
+
+        <div className="module-toolbar">
+          <select
+            aria-label="Filtrer par matière"
+            className="module-select"
+            value={filterMatiere}
+            onChange={(event) =>
+              setFilterMatiere(event.target.value)
+            }
+          >
+            <option value="">Toutes les matières</option>
+
+            {matieres.map((m) => (
+              <option key={m.idMatiere} value={m.idMatiere}>
+                {m.nomMatiere}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Trier les cours"
+            className="module-select"
+            value={sort}
+            onChange={(event) => setSort(event.target.value)}
+          >
+            <option value="recent">Plus récents</option>
+            <option value="price-asc">Prix croissant</option>
+            <option value="price-desc">Prix décroissant</option>
+          </select>
+        </div>
+
         <p className="results-count">
           {filteredCours.length} cours disponible
           {filteredCours.length > 1 ? 's' : ''}
         </p>
-
-        <select
-          aria-label="Filtrer par matière"
-          className="module-select"
-          value={filterMatiere}
-          onChange={(event) => setFilterMatiere(event.target.value)}
-        >
-          <option value="">Toutes les matières</option>
-          {matieres.map((m) => (
-            <option key={m.idMatiere} value={m.idMatiere}>
-              {m.nomMatiere}
-            </option>
-          ))}
-        </select>
       </div>
 
       {loading ? (
-        <p className="no-results">Chargement des cours...</p>
+        <p className="no-results">
+          Chargement des cours...
+        </p>
       ) : filteredCours.length === 0 ? (
-        <p className="no-results">Aucun cours disponible dans cette matière.</p>
+        <p className="no-results">
+          Aucun cours ne correspond à votre recherche.
+        </p>
       ) : (
         <div className="module-list">
           {filteredCours.map((c) => {
-            const estAuteur = c.idAuteur === currentUser.matricule
-            const busy = busyId === c.idCours
+            const estAuteur =
+              c.idAuteur === currentUser.matricule
+
+            const estAchete =
+              purchasedIds.includes(c.idCours)
+
+            const busy = busyId !== null
 
             return (
-              <article className="module-card" key={c.idCours}>
+              <article
+                className="module-card"
+                key={c.idCours}
+              >
                 <div className="module-card-meta">
                   <span className="status-pill status-info">
                     {nomMatiere(c.idMatiere)}
                   </span>
+
                   <span>
-                    {estAuteur ? 'Votre cours' : `Auteur #${c.idAuteur}`}
+                    {estAuteur
+                      ? 'Votre cours'
+                      : `Auteur #${c.idAuteur}`}
                   </span>
-                  <span>{c.dateDepot}</span>
+
+                  <span>
+                    {formatDateFr(c.dateDepot)}
+                  </span>
+
+                  {estAchete && (
+                    <span className="course-acquired">
+                      <CheckCircle2 size={15} />
+                      Accès acquis
+                    </span>
+                  )}
                 </div>
 
-                <h3>
-                  <FileText size={18} className="inline-icon" /> {c.titre}
-                </h3>
+                <div className="course-title">
+                  <div className="course-pdf-icon">
+                    <FileText size={28} />
+                    <span>PDF</span>
+                  </div>
+
+                  <div>
+                    <h3>{c.titre}</h3>
+
+                    <p className="results-count">
+                      Document PDF
+                    </p>
+                  </div>
+                </div>
 
                 {c.description && (
-                  <p className="module-description">{c.description}</p>
+                  <p className="module-description">
+                    {c.description}
+                  </p>
                 )}
 
                 <div className="module-facts">
-                  <span className="fact-price">
+                  <span
+                    className={`fact-price ${c.prix === 0 ? 'course-free' : ''}`}
+                  >
                     <Coins size={16} />
-                    {c.prix === 0 ? 'Gratuit' : `${c.prix} tokens`}
+
+                    {c.prix === 0
+                      ? 'Gratuit'
+                      : `${c.prix} tokens`}
                   </span>
+
                   <span>{c.nomOriginal}</span>
                 </div>
 
                 <div className="module-actions">
-                  {!estAuteur && (
+                  {!estAuteur && !estAchete && (
                     <button
                       type="button"
                       className="submit-button inline-action-btn"
@@ -430,6 +680,7 @@ function Cours({
                       onClick={() => handleAcheter(c)}
                     >
                       <ShoppingCart size={16} />
+
                       {c.prix === 0
                         ? "Obtenir l'accès"
                         : `Acheter (${c.prix} STK)`}
@@ -438,7 +689,11 @@ function Cours({
 
                   <button
                     type="button"
-                    className="secondary-action-btn"
+                    className={
+                      estAuteur || estAchete
+                        ? 'submit-button inline-action-btn'
+                        : 'secondary-action-btn'
+                    }
                     disabled={busy}
                     onClick={() => handleTelecharger(c)}
                   >
@@ -455,12 +710,14 @@ function Cours({
                         disabled={busy}
                         onClick={() => handleVoter(c, true)}
                       >
-                        <ThumbsUp size={15} /> Utile
+                        <ThumbsUp size={15} />
+                        Utile
                       </button>
+
                       <button
                         type="button"
                         className="vote-btn down"
-                        aria-label="Signaler / voter négativement"
+                        aria-label="Voter négativement"
                         disabled={busy}
                         onClick={() => handleVoter(c, false)}
                       >

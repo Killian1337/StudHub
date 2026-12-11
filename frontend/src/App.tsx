@@ -16,6 +16,8 @@ import {
   MessageSquare,
   CalendarClock,
   FileText,
+  Menu,
+  X,
 } from 'lucide-react'
 import {
   ApiError,
@@ -92,6 +94,7 @@ function mapOffreToProduct(offre: BackendOffre): Product {
 }
 
 function App() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('Toutes')
   const [sort, setSort] = useState('recent')
@@ -174,6 +177,7 @@ function App() {
         | 'profile'
         | 'auth'
     ) => {
+      setMobileMenuOpen(false)
       setSelectedProductId(null)
       setCurrentPage(page)
       if (page !== 'auth') {
@@ -359,7 +363,22 @@ function App() {
           </h1>
         </div>
 
-        <nav aria-label="Navigation principale">
+        <button
+  type="button"
+  className="mobile-menu-toggle"
+  aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+  aria-expanded={mobileMenuOpen}
+  aria-controls="main-navigation"
+  onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+>
+  {mobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
+</button>
+
+<nav
+  id="main-navigation"
+  aria-label="Navigation principale"
+  className={mobileMenuOpen ? 'mobile-open' : ''}
+>
           <a
             href="#marketplace"
             className={currentPage === 'marketplace' ? 'active' : ''}

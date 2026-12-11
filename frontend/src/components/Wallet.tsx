@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import {
   Coins,
@@ -7,6 +8,9 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   History,
+  Search,
+  RefreshCw,
+  Wallet as WalletIcon,
 } from 'lucide-react'
 import {
   ApiError,
@@ -53,26 +57,35 @@ function libelleMotif(motif: string, incoming: boolean): string {
   }
 }
 
-function Wallet({ currentUser, onRequireAuth, onUnauthorized }: WalletProps) {
+function Wallet({
+  currentUser,
+  onRequireAuth,
+  onUnauthorized,
+}: WalletProps) {
   const [solde, setSolde] = useState<number | null>(null)
   const [idPortefeuille, setIdPortefeuille] = useState<number | null>(null)
   const [mouvements, setMouvements] = useState<BackendMouvementToken[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [sort, setSort] = useState('recent')
+  const [motifFilter, setMotifFilter] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
 
   useEffect(() => {
+    setSolde(null)
+    setIdPortefeuille(null)
+    setMouvements([])
+    setError('')
+
     if (!currentUser?.token) {
-      setSolde(null)
-      setIdPortefeuille(null)
-      setMouvements([])
-      setError('')
       setLoading(false)
       return
     }
 
     let cancelled = false
     setLoading(true)
-    setError('')
 
     Promise.all([
       apiRequest<BackendUtilisateur>('/utilisateurs/moi', {
@@ -87,16 +100,19 @@ function Wallet({ currentUser, onRequireAuth, onUnauthorized }: WalletProps) {
     ])
       .then(([user, soldeRes, hist]) => {
         if (cancelled) return
+
         setIdPortefeuille(user.idPortefeuille)
         setSolde(soldeRes.solde)
         setMouvements(hist)
       })
       .catch((err) => {
         if (cancelled) return
+
         if (err instanceof ApiError && err.status === 401) {
           onUnauthorized()
           return
         }
+
         setError(
           err instanceof Error
             ? err.message
@@ -112,14 +128,26 @@ function Wallet({ currentUser, onRequireAuth, onUnauthorized }: WalletProps) {
     return () => {
       cancelled = true
     }
-  }, [currentUser?.token, onUnauthorized])
+  }, [currentUser?.token, onUnauthorized, refreshKey])
+
+  useEffect(() => {
+    setSearch('')
+    setFilter('all')
+    setSort('recent')
+    setMotifFilter('')
+  }, [currentUser?.matricule])
 
   if (!currentUser) {
     return (
       <section className="wallet-page">
         <h2>Mon portefeuille</h2>
+
         <div className="auth-required-card">
-          <p>Connectez-vous pour consulter votre solde et vos transactions.</p>
+          <p>
+            Connectez-vous pour consulter votre solde
+            et vos transactions.
+          </p>
+
           <button
             type="button"
             className="submit-button"
@@ -132,15 +160,93 @@ function Wallet({ currentUser, onRequireAuth, onUnauthorized }: WalletProps) {
     )
   }
 
-  const displayedBalance = solde ?? 0
-  const estimatedLoss = Math.floor(
-    (displayedBalance * EROSION_RATE_PERCENT) / 100
-  )
+  const estimatedLoss =
+    solde === null
+      ? null
+      : Math.floor((solde * EROSION_RATE_PERCENT) / 100)
+
+  const transactions = mouvements.map((mouvement) => {
+    const incoming =
+      idPortefeuille !== null &&
+      mouvement.idPortefeuilleDestinataire === idPortefeuille
+
+    return {
+      ...mouvement,
+      incoming,
+      signedAmount: incoming
+        ? mouvement.montant
+        : -mouvement.montant,
+      label: libelleMotif(mouvement.motif, incoming),
+    }
+  })
+
+  const totalReceived = transactions
+    .filter((t) => t.incoming)
+    .reduce((total, t) => total + t.montant, 0)
+
+  const totalSpent = transactions
+    .filter((t) => !t.incoming)
+    .reduce((total, t) => total + t.montant, 0)
+
+  const motifs = [...new Set(mouvements.map((m) => m.motif))]
+
+  const filteredTransactions = transactions
+    .filter((t) => {
+      const query = search.trim().toLowerCase()
+
+      const matchesSearch =
+        t.label.toLowerCase().includes(query) ||
+        formatDateFr(t.dateMouvement).includes(query) ||
+        String(t.montant).includes(query)
+
+      const matchesFilter =
+        filter === 'all' ||
+        (filter === 'incoming' && t.incoming) ||
+        (filter === 'outgoing' && !t.incoming)
+
+      const matchesMotif =
+        !motifFilter || t.motif === motifFilter
+
+      return matchesSearch && matchesFilter && matchesMotif
+    })
+    .sort((a, b) => {
+      if (sort === 'amount-desc') {
+        return b.montant - a.montant
+      }
+
+      if (sort === 'amount-asc') {
+        return a.montant - b.montant
+      }
+
+      const dateA = new Date(a.dateMouvement).getTime()
+      const dateB = new Date(b.dateMouvement).getTime()
+
+      return sort === 'recent'
+        ? dateB - dateA
+        : dateA - dateB
+    })
 
   return (
     <section className="wallet-page">
-      <h2>Mon portefeuille</h2>
-      <p>Gérez vos tokens et consultez vos transactions StudHub.</p>
+      <div className="module-header">
+        <div>
+          <h2>Mon portefeuille</h2>
+
+          <p>
+            Gérez vos tokens et consultez vos transactions StudHub.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="secondary-action-btn"
+          disabled={loading}
+          onClick={() => setRefreshKey((prev) => prev + 1)}
+        >
+          <RefreshCw size={17} />
+          {loading ? 'Actualisation...' : 'Actualiser'}
+        </button>
+      </div>
 
       {error && (
         <p className="form-error" role="alert">
@@ -149,14 +255,74 @@ function Wallet({ currentUser, onRequireAuth, onUnauthorized }: WalletProps) {
       )}
 
       {loading ? (
-        <p className="no-results">Chargement du portefeuille...</p>
+        <p className="no-results">
+          Chargement du portefeuille...
+        </p>
+      ) : error ? (
+        <div className="auth-required-card">
+          <p>Votre portefeuille est temporairement indisponible.</p>
+
+          <button
+            type="button"
+            className="submit-button"
+            onClick={() => setRefreshKey((prev) => prev + 1)}
+          >
+            Réessayer
+          </button>
+        </div>
       ) : (
         <>
           <div className="wallet-balance">
-            <Coins size={40} />
+            <WalletIcon size={40} />
+
             <p>Solde disponible</p>
-            <h3>{displayedBalance} tokens</h3>
+
+            <h3>{solde ?? '—'} STK</h3>
+
+            <span className="wallet-balance-caption">
+              Tokens utilisables sur StudHub
+            </span>
           </div>
+
+          <div className="wallet-overview">
+            <div className="wallet-overview-card">
+              <div className="wallet-overview-icon received">
+                <ArrowDownLeft size={25} />
+              </div>
+
+              <span>Entrées de tokens</span>
+
+              <strong className="wallet-received">
+                +{totalReceived} STK
+              </strong>
+            </div>
+
+            <div className="wallet-overview-card">
+              <div className="wallet-overview-icon spent">
+                <ArrowUpRight size={25} />
+              </div>
+
+              <span>Sorties de tokens</span>
+
+              <strong className="wallet-spent">
+                -{totalSpent} STK
+              </strong>
+            </div>
+
+            <div className="wallet-overview-card">
+              <div className="wallet-overview-icon neutral">
+                <History size={25} />
+              </div>
+
+              <span>Transactions</span>
+
+              <strong>{mouvements.length}</strong>
+            </div>
+          </div>
+
+          <p className="wallet-history-caption">
+            Statistiques calculées sur l'historique disponible.
+          </p>
 
           <div className="erosion-card">
             <div className="erosion-heading">
@@ -164,34 +330,60 @@ function Wallet({ currentUser, onRequireAuth, onUnauthorized }: WalletProps) {
               <h3>Érosion des tokens</h3>
             </div>
 
-            <small>Calcul basé sur votre solde actuel</small>
+            <small>
+              Estimation basée sur votre solde actuel
+            </small>
 
             <div className="erosion-stats">
               <div className="erosion-stat">
                 <TrendingDown size={24} />
+
                 <span>Taux d'érosion</span>
+
                 <strong>{EROSION_RATE_PERCENT} %</strong>
               </div>
 
               <div className="erosion-stat">
                 <Clock size={24} />
+
                 <span>Fréquence</span>
+
                 <strong>Mensuelle</strong>
               </div>
 
               <div className="erosion-stat">
                 <Coins size={24} />
+
                 <span>Perte estimée</span>
-                <strong>-{estimatedLoss} tokens</strong>
+
+                <strong>
+                  {estimatedLoss === null
+                    ? '—'
+                    : `${estimatedLoss} STK`}
+                </strong>
               </div>
+            </div>
+
+            <div className="wallet-projection">
+              <span>Solde estimé après érosion</span>
+
+              <strong>
+                {solde === null || estimatedLoss === null
+                  ? '—'
+                  : `${solde - estimatedLoss} STK`}
+              </strong>
             </div>
 
             <div className="erosion-warning">
               <Info size={24} />
+
               <p>
-                L'érosion prélève chaque mois {EROSION_RATE_PERCENT} % de votre
-                solde afin d'encourager la circulation des tokens au sein de la
-                communauté StudHub.
+                L'érosion prélève chaque mois
+                {' '}{EROSION_RATE_PERCENT} % de votre solde
+                afin d'encourager la circulation des tokens
+                au sein de la communauté StudHub.
+                Cette estimation suppose que votre solde
+                reste inchangé.
               </p>
             </div>
           </div>
@@ -201,57 +393,151 @@ function Wallet({ currentUser, onRequireAuth, onUnauthorized }: WalletProps) {
             Historique des transactions
           </h3>
 
-          {mouvements.length === 0 ? (
-            <p className="no-results">Aucune transaction enregistrée.</p>
+          <div className="forum-filters">
+            <div className="search-bar">
+              <Search size={22} />
+
+              <input
+                type="search"
+                aria-label="Rechercher une transaction"
+                placeholder="Rechercher une transaction..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
+
+            <div className="category-buttons">
+              {[
+                ['all', 'Toutes'],
+                ['incoming', 'Entrées'],
+                ['outgoing', 'Sorties'],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`category-button ${
+                    filter === value ? 'selected' : ''
+                  }`}
+                  aria-pressed={filter === value}
+                  onClick={() => setFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="module-toolbar">
+              <select
+                className="module-select"
+                aria-label="Filtrer par motif"
+                value={motifFilter}
+                onChange={(event) =>
+                  setMotifFilter(event.target.value)
+                }
+              >
+                <option value="">Tous les motifs</option>
+
+                {motifs.map((motif) => (
+                  <option key={motif} value={motif}>
+                    {motif === 'ACHAT_OFFRE'
+                      ? 'Marketplace'
+                      : motif === 'ACHAT_COURS'
+                        ? 'Achat / Vente de cours'
+                        : motif === 'TUTORAT'
+                          ? 'Paiement tutorat'
+                          : libelleMotif(motif, true)}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="module-select"
+                aria-label="Trier les transactions"
+                value={sort}
+                onChange={(event) => setSort(event.target.value)}
+              >
+                <option value="recent">Plus récentes</option>
+                <option value="oldest">Plus anciennes</option>
+                <option value="amount-desc">Montant décroissant</option>
+                <option value="amount-asc">Montant croissant</option>
+              </select>
+            </div>
+
+            <p className="results-count">
+              {filteredTransactions.length} transaction
+              {filteredTransactions.length > 1 ? 's' : ''}
+            </p>
+          </div>
+
+          {filteredTransactions.length === 0 ? (
+            <div className="wallet-empty">
+              <History size={36} />
+
+              <h3>Aucune transaction trouvée</h3>
+
+              <p>
+                {mouvements.length === 0
+                  ? "Vous n'avez pas encore de transaction."
+                  : 'Essayez de modifier vos critères de recherche.'}
+              </p>
+
+              {mouvements.length > 0 && (
+                <button
+                  type="button"
+                  className="secondary-action-btn"
+                  onClick={() => {
+                    setSearch('')
+                    setFilter('all')
+                    setMotifFilter('')
+                  }}
+                >
+                  Réinitialiser les filtres
+                </button>
+              )}
+            </div>
           ) : (
             <div className="transactions-list">
-              {mouvements.map((mouvement) => {
-                const incoming =
-                  idPortefeuille !== null &&
-                  mouvement.idPortefeuilleDestinataire === idPortefeuille
-                const signedAmount = incoming
-                  ? mouvement.montant
-                  : -mouvement.montant
-
-                return (
-                  <div
-                    className="transaction-item"
-                    key={mouvement.idMouvement}
-                  >
-                    <div className="transaction-left">
-                      <div
-                        className={`transaction-icon ${
-                          incoming ? 'incoming' : 'outgoing'
-                        }`}
-                      >
-                        {incoming ? (
-                          <ArrowDownLeft size={24} />
-                        ) : (
-                          <ArrowUpRight size={24} />
-                        )}
-                      </div>
-
-                      <div>
-                        <strong>
-                          {libelleMotif(mouvement.motif, incoming)}
-                        </strong>
-                        <p>{formatDateFr(mouvement.dateMouvement)}</p>
-                      </div>
+              {filteredTransactions.map((mouvement) => (
+                <div
+                  className="transaction-item"
+                  key={mouvement.idMouvement}
+                >
+                  <div className="transaction-left">
+                    <div
+                      className={`transaction-icon ${
+                        mouvement.incoming
+                          ? 'incoming'
+                          : 'outgoing'
+                      }`}
+                    >
+                      {mouvement.incoming ? (
+                        <ArrowDownLeft size={24} />
+                      ) : (
+                        <ArrowUpRight size={24} />
+                      )}
                     </div>
 
-                    <span
-                      className={
-                        incoming
-                          ? 'transaction-positive'
-                          : 'transaction-negative'
-                      }
-                    >
-                      {signedAmount > 0 ? '+' : ''}
-                      {signedAmount} tokens
-                    </span>
+                    <div>
+                      <strong>{mouvement.label}</strong>
+
+                      <p>
+                        {formatDateFr(mouvement.dateMouvement)}
+                      </p>
+                    </div>
                   </div>
-                )
-              })}
+
+                  <span
+                    className={
+                      mouvement.incoming
+                        ? 'transaction-positive'
+                        : 'transaction-negative'
+                    }
+                  >
+                    {mouvement.signedAmount > 0 ? '+' : ''}
+                    {mouvement.signedAmount} STK
+                  </span>
+                </div>
+              ))}
             </div>
           )}
         </>

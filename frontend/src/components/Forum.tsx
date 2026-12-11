@@ -6,6 +6,7 @@ import {
   MessageSquare,
   Plus,
   Send,
+  Search,
 } from 'lucide-react'
 import {
   ApiError,
@@ -30,6 +31,9 @@ function Forum({
   onBalanceChanged,
 }: ForumProps) {
   const [posts, setPosts] = useState<BackendPostForum[]>([])
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [sort, setSort] = useState('recent')
   const [selectedPost, setSelectedPost] = useState<BackendPostForum | null>(
     null
   )
@@ -200,6 +204,29 @@ function Forum({
       setAcceptingId(null)
     }
   }
+
+  const filteredPosts = posts
+  .filter((post) => {
+    const query = search.trim().toLowerCase()
+
+    const matchesSearch =
+      post.titre.toLowerCase().includes(query) ||
+      post.descriptionPoste.toLowerCase().includes(query)
+
+    const matchesFilter =
+      filter === 'all' ||
+      post.idMatriculeEcam === currentUser?.matricule
+
+    return matchesSearch && matchesFilter
+  })
+  .sort((a, b) => {
+    const dateA = new Date(a.dateCreation).getTime()
+    const dateB = new Date(b.dateCreation).getTime()
+
+    return sort === 'recent'
+      ? dateB - dateA
+      : dateA - dateB
+  })
 
   if (!currentUser) {
     return (
@@ -426,13 +453,64 @@ function Forum({
         </form>
       )}
 
+      <div className="forum-filters">
+  <div className="search-bar">
+    <Search size={22} />
+    <input
+      type="search"
+      aria-label="Rechercher une question"
+      placeholder="Rechercher une question..."
+      value={search}
+      onChange={(event) => setSearch(event.target.value)}
+    />
+  </div>
+
+  <div className="category-buttons">
+    <button
+      type="button"
+      className={`category-button ${filter === 'all' ? 'selected' : ''}`}
+      onClick={() => setFilter('all')}
+      aria-pressed={filter === 'all'}
+    >
+      Toutes les questions
+    </button>
+
+    <button
+      type="button"
+      className={`category-button ${filter === 'mine' ? 'selected' : ''}`}
+      onClick={() => setFilter('mine')}
+      aria-pressed={filter === 'mine'}
+    >
+      Mes questions
+    </button>
+  </div>
+
+  <div className="results-toolbar">
+    <p className="results-count">
+      {filteredPosts.length} question
+      {filteredPosts.length > 1 ? 's' : ''}
+    </p>
+
+    <select
+      aria-label="Trier les questions"
+      value={sort}
+      onChange={(event) => setSort(event.target.value)}
+    >
+      <option value="recent">Plus récentes</option>
+      <option value="oldest">Plus anciennes</option>
+    </select>
+  </div>
+</div>
+
       {loading ? (
         <p className="no-results">Chargement des discussions...</p>
-      ) : posts.length === 0 ? (
-        <p className="no-results">Aucune question sur le forum pour l'instant.</p>
-      ) : (
-        <div className="module-list">
-          {posts.map((post) => (
+      ) : filteredPosts.length === 0 ? (
+  <p className="no-results">
+    Aucune question ne correspond à votre recherche.
+  </p>
+) : (
+  <div className="module-list">
+    {filteredPosts.map((post) => (
             <article className="module-card" key={post.idPoste}>
               <div className="module-card-meta">
                 <span>Étudiant #{post.idMatriculeEcam}</span>

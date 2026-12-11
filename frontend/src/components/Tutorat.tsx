@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -9,6 +10,9 @@ import {
   Send,
   ShieldCheck,
   XCircle,
+  Search,
+  GraduationCap,
+  Users,
 } from 'lucide-react'
 import {
   ApiError,
@@ -31,11 +35,11 @@ function libelleStatut(statut: string): string {
     case 'DISPONIBLE':
       return 'Disponible'
     case 'RESERVEE':
-      return 'Réservée (séquestre)'
+      return 'Réservée'
     case 'TERMINEE':
-      return 'Terminée (à valider)'
+      return 'En attente de validation'
     case 'VALIDEE':
-      return 'Validée (payée)'
+      return 'Validée et payée'
     case 'ANNULEE':
       return 'Annulée'
     default:
@@ -51,7 +55,11 @@ function Tutorat({
 }: TutoratProps) {
   const [tab, setTab] = useState<'disponibles' | 'mes-seances'>('disponibles')
   const [matieres, setMatieres] = useState<BackendMatiere[]>([])
-  const [filterMatiere, setFilterMatiere] = useState<string>('')
+  const [filterMatiere, setFilterMatiere] = useState('')
+  const [search, setSearch] = useState('')
+  const [sort, setSort] = useState('date')
+  const [roleFilter, setRoleFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('')
   const [seances, setSeances] = useState<BackendSeanceTutorat[]>([])
   const [mesSeances, setMesSeances] = useState<BackendSeanceTutorat[]>([])
   const [loading, setLoading] = useState(false)
@@ -68,25 +76,29 @@ function Tutorat({
 
   const chargerTout = useCallback(async () => {
     if (!currentUser?.token) return
+
     setLoading(true)
     setError('')
+
     try {
-      const query = filterMatiere ? `?matiere=${filterMatiere}` : ''
       const [mats, disp, mine] = await Promise.all([
         apiRequest<BackendMatiere[]>('/matieres', {
           token: currentUser.token,
         }),
-        apiRequest<BackendSeanceTutorat[]>(`/tutorat/seances${query}`, {
+        apiRequest<BackendSeanceTutorat[]>('/tutorat/seances', {
           token: currentUser.token,
         }),
         apiRequest<BackendSeanceTutorat[]>('/tutorat/mes-seances', {
           token: currentUser.token,
         }),
       ])
+
       setMatieres(mats)
+
       if (mats.length > 0) {
         setIdMatiere((prev) => prev || String(mats[0].idMatiere))
       }
+
       setSeances(disp)
       setMesSeances(mine)
     } catch (err) {
@@ -94,6 +106,7 @@ function Tutorat({
         onUnauthorized()
         return
       }
+
       setError(
         err instanceof Error
           ? err.message
@@ -102,7 +115,7 @@ function Tutorat({
     } finally {
       setLoading(false)
     }
-  }, [currentUser?.token, filterMatiere, onUnauthorized])
+  }, [currentUser?.token, onUnauthorized])
 
   useEffect(() => {
     if (!currentUser?.token) {
@@ -111,28 +124,65 @@ function Tutorat({
       setMatieres([])
       return
     }
+
     chargerTout()
   }, [currentUser?.token, chargerTout])
 
   const nomMatiere = (id: number) =>
-    matieres.find((m) => m.idMatiere === id)?.nomMatiere ?? `Matière #${id}`
+    matieres.find((m) => m.idMatiere === id)?.nomMatiere ??
+    `Matière #${id}`
 
   async function handlePublish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!currentUser?.token) return
+
+    if (!currentUser?.token || submitting) return
+
     setError('')
     setStatusMessage('')
 
     const prix = Number(prixSeance)
     const duree = Number(dureeSeance)
     const matId = Number(idMatiere)
-    if (!dateHeure || !Number.isSafeInteger(prix) || prix <= 0) {
-      setError('Veuillez renseigner une date future et un prix valide.')
+    const selectedDate = new Date(dateHeure).getTime()
+
+    if (!description.trim()) {
+      setError('Veuillez renseigner une description.')
       return
     }
 
-    const isoDate = dateHeure.length === 16 ? `${dateHeure}:00` : dateHeure
+    if (
+      !dateHeure ||
+      !Number.isFinite(selectedDate) ||
+      selectedDate <= Date.now()
+    ) {
+      setError('Veuillez sélectionner une date future.')
+      return
+    }
+
+    if (!Number.isSafeInteger(prix) || prix <= 0) {
+      setError('Le prix doit être un entier strictement positif.')
+      return
+    }
+
+    if (
+      !Number.isSafeInteger(duree) ||
+      duree < 15 ||
+      duree % 15 !== 0
+    ) {
+      setError('La durée doit être un multiple de 15 minutes.')
+      return
+    }
+
+    if (!matieres.some((m) => m.idMatiere === matId)) {
+      setError('Veuillez sélectionner une matière valide.')
+      return
+    }
+
+    const isoDate =
+      dateHeure.length === 16 ? `${dateHeure}:00` : dateHeure
+
     setSubmitting(true)
+
     try {
       await apiRequest<number>('/tutorat/seances', {
         method: 'POST',
@@ -145,16 +195,26 @@ function Tutorat({
           idMatiere: matId,
         },
       })
+
       setDescription('')
       setDateHeure('')
+      setPrixSeance('25')
+      setDureeSeance('60')
       setShowNewForm(false)
-      setStatusMessage('Séance de tutorat publiée !')
+      setTab('mes-seances')
+      setSearch('')
+      setFilterMatiere('')
+      setRoleFilter('all')
+      setStatusFilter('')
+      setStatusMessage('Séance de tutorat publiée avec succès !')
+
       await chargerTout()
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized()
         return
       }
+
       setError(
         err instanceof Error
           ? err.message
@@ -166,19 +226,55 @@ function Tutorat({
   }
 
   async function runAction(
-    idSeance: number,
+    seance: BackendSeanceTutorat,
     action: 'reserver' | 'terminer' | 'valider' | 'annuler'
   ) {
-    if (!currentUser?.token) return
+    if (!currentUser?.token || busyId !== null) return
+
+    const confirmations = {
+      reserver:
+        `Voulez-vous réserver cette séance pour ${seance.prixSeance} tokens ? ` +
+        'Les tokens seront bloqués jusqu’à la validation de la séance.',
+
+      terminer:
+        'Confirmez-vous que cette séance de tutorat est terminée ?',
+
+      valider:
+        `Confirmez-vous la séance et le versement des ${seance.prixSeance} tokens au tuteur ?`,
+
+      annuler:
+        seance.statutSeance === 'RESERVEE'
+          ? 'Voulez-vous annuler cette réservation ? Les tokens placés en séquestre seront remboursés selon les règles du serveur.'
+          : 'Voulez-vous vraiment annuler cette séance ?',
+    }
+
+    if (!window.confirm(confirmations[action])) return
+
     setError('')
     setStatusMessage('')
-    setBusyId(idSeance)
+    setBusyId(seance.idSeance)
+
     try {
       const msg = await apiRequest<string>(
-        `/tutorat/seances/${idSeance}/${action}`,
-        { method: 'POST', token: currentUser.token }
+        `/tutorat/seances/${seance.idSeance}/${action}`,
+        {
+          method: 'POST',
+          token: currentUser.token,
+        }
       )
-      setStatusMessage(typeof msg === 'string' && msg ? msg : 'Action réussie.')
+
+      setStatusMessage(
+        typeof msg === 'string' && msg ? msg : 'Action réussie.'
+      )
+
+      if (action === 'reserver') {
+        setTab('mes-seances')
+        setSearch('')
+        setFilterMatiere('')
+        setRoleFilter('all')
+        setStatusFilter('')
+      }
+
       onBalanceChanged()
       await chargerTout()
     } catch (err) {
@@ -186,8 +282,11 @@ function Tutorat({
         onUnauthorized()
         return
       }
+
       setError(
-        err instanceof Error ? err.message : "Impossible d'exécuter l'action."
+        err instanceof Error
+          ? err.message
+          : "Impossible d'exécuter l'action."
       )
     } finally {
       setBusyId(null)
@@ -198,11 +297,13 @@ function Tutorat({
     return (
       <section className="module-page">
         <h2>Tutorat entre étudiants</h2>
+
         <div className="auth-required-card">
           <p>
-            Connectez-vous pour réserver une séance de tutorat sécurisée par
-            séquestre (escrow) ou proposer votre aide.
+            Connectez-vous pour réserver une séance de tutorat
+            ou proposer votre aide aux autres étudiants.
           </p>
+
           <button
             type="button"
             className="submit-button"
@@ -215,21 +316,75 @@ function Tutorat({
     )
   }
 
-  const listeAffichee = tab === 'disponibles' ? seances : mesSeances
+  const listeAffichee = (
+    tab === 'disponibles' ? seances : mesSeances
+  )
+    .filter((s) => {
+      const query = search.trim().toLowerCase()
+
+      const matchesSearch =
+        (s.description ?? '').toLowerCase().includes(query) ||
+        nomMatiere(s.idMatiere).toLowerCase().includes(query)
+
+      const matchesMatiere =
+        !filterMatiere ||
+        String(s.idMatiere) === filterMatiere
+
+      const matchesRole =
+        tab === 'disponibles' ||
+        roleFilter === 'all' ||
+        (roleFilter === 'tuteur' &&
+          s.idTuteur === currentUser.matricule) ||
+        (roleFilter === 'etudiant' &&
+          s.idEtudiant === currentUser.matricule)
+
+      const matchesStatus =
+        tab === 'disponibles' ||
+        !statusFilter ||
+        s.statutSeance === statusFilter
+
+      return (
+        matchesSearch &&
+        matchesMatiere &&
+        matchesRole &&
+        matchesStatus
+      )
+    })
+    .sort((a, b) => {
+      if (sort === 'price-asc') {
+        return a.prixSeance - b.prixSeance
+      }
+
+      if (sort === 'price-desc') {
+        return b.prixSeance - a.prixSeance
+      }
+
+      if (sort === 'duration') {
+        return a.dureeSeance - b.dureeSeance
+      }
+
+      return (
+        new Date(a.dateHeure).getTime() -
+        new Date(b.dateHeure).getTime()
+      )
+    })
 
   return (
     <section className="module-page">
       <div className="module-header">
         <div>
-          <h2>Tutorat & Séquestre</h2>
+          <h2>Tutorat entre étudiants</h2>
+
           <p>
-            Réservez une séance : vos tokens sont placés en séquestre et versés
-            au tuteur uniquement après votre validation.
+            Trouvez un tuteur, révisez ensemble ou partagez
+            vos connaissances en échange de tokens.
           </p>
         </div>
+
         <button
           type="button"
           className="submit-button"
+          disabled={submitting}
           onClick={() => {
             setShowNewForm((prev) => !prev)
             setError('')
@@ -241,11 +396,58 @@ function Tutorat({
         </button>
       </div>
 
+      <div className="tutorat-security">
+        <ShieldCheck size={30} />
+
+        <div>
+          <strong>Paiement sécurisé par séquestre</strong>
+
+          <p>
+            Vos tokens sont bloqués lors de la réservation.
+            Le tuteur reçoit son paiement uniquement après
+            votre validation de la séance.
+          </p>
+        </div>
+      </div>
+
+      <div className="tutorat-stats">
+        <div className="tutorat-stat">
+          <GraduationCap size={24} />
+          <strong>{seances.length}</strong>
+          <span>Séances disponibles</span>
+        </div>
+
+        <div className="tutorat-stat">
+          <Users size={24} />
+          <strong>
+            {
+              mesSeances.filter(
+                (s) => s.idTuteur === currentUser.matricule
+              ).length
+            }
+          </strong>
+          <span>Mes séances comme tuteur</span>
+        </div>
+
+        <div className="tutorat-stat">
+          <Calendar size={24} />
+          <strong>
+            {
+              mesSeances.filter(
+                (s) => s.idEtudiant === currentUser.matricule
+              ).length
+            }
+          </strong>
+          <span>Mes séances comme étudiant</span>
+        </div>
+      </div>
+
       {statusMessage && (
         <p className="status-banner" role="status">
           {statusMessage}
         </p>
       )}
+
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -257,7 +459,10 @@ function Tutorat({
           className="sell-form module-inline-form"
           onSubmit={handlePublish}
         >
+          <h3>Proposer une séance de tutorat</h3>
+
           <label htmlFor="tut-matiere">Matière *</label>
+
           <select
             id="tut-matiere"
             value={idMatiere}
@@ -271,11 +476,14 @@ function Tutorat({
             ))}
           </select>
 
-          <label htmlFor="tut-desc">Sujet / Description *</label>
+          <label htmlFor="tut-desc">
+            Sujet / Description *
+          </label>
+
           <textarea
             id="tut-desc"
             rows={3}
-            placeholder="Ex. Révision complète sur les équations différentielles..."
+            placeholder="Ex. Révision des équations différentielles..."
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             required
@@ -283,7 +491,10 @@ function Tutorat({
 
           <div className="module-form-row">
             <div>
-              <label htmlFor="tut-date">Date et heure *</label>
+              <label htmlFor="tut-date">
+                Date et heure *
+              </label>
+
               <input
                 id="tut-date"
                 type="datetime-local"
@@ -294,7 +505,10 @@ function Tutorat({
             </div>
 
             <div>
-              <label htmlFor="tut-duree">Durée (min) *</label>
+              <label htmlFor="tut-duree">
+                Durée (min) *
+              </label>
+
               <input
                 id="tut-duree"
                 type="number"
@@ -307,7 +521,10 @@ function Tutorat({
             </div>
 
             <div>
-              <label htmlFor="tut-prix">Prix (tokens) *</label>
+              <label htmlFor="tut-prix">
+                Prix (tokens) *
+              </label>
+
               <input
                 id="tut-prix"
                 type="number"
@@ -324,10 +541,12 @@ function Tutorat({
             <button
               type="button"
               className="cancel-button"
+              disabled={submitting}
               onClick={() => setShowNewForm(false)}
             >
               Annuler
             </button>
+
             <button
               type="submit"
               className="submit-button"
@@ -340,25 +559,70 @@ function Tutorat({
         </form>
       )}
 
-      <div className="module-toolbar">
+      <div className="forum-filters">
+        <div className="search-bar">
+          <Search size={22} />
+
+          <input
+            type="search"
+            aria-label="Rechercher une séance"
+            placeholder="Rechercher une séance, une matière..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+
         <div className="category-buttons">
           <button
             type="button"
-            className={`category-button ${tab === 'disponibles' ? 'selected' : ''}`}
-            onClick={() => setTab('disponibles')}
+            className={`category-button ${
+              tab === 'disponibles' ? 'selected' : ''
+            }`}
+            aria-pressed={tab === 'disponibles'}
+            onClick={() => {
+              setTab('disponibles')
+              setRoleFilter('all')
+              setStatusFilter('')
+            }}
           >
             Séances disponibles ({seances.length})
           </button>
+
           <button
             type="button"
-            className={`category-button ${tab === 'mes-seances' ? 'selected' : ''}`}
+            className={`category-button ${
+              tab === 'mes-seances' ? 'selected' : ''
+            }`}
+            aria-pressed={tab === 'mes-seances'}
             onClick={() => setTab('mes-seances')}
           >
             Mes séances ({mesSeances.length})
           </button>
         </div>
 
-        {tab === 'disponibles' && (
+        {tab === 'mes-seances' && (
+          <div className="category-buttons">
+            {[
+              ['all', 'Toutes'],
+              ['tuteur', 'Comme tuteur'],
+              ['etudiant', 'Comme étudiant'],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={`category-button ${
+                  roleFilter === value ? 'selected' : ''
+                }`}
+                aria-pressed={roleFilter === value}
+                onClick={() => setRoleFilter(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="module-toolbar">
           <select
             aria-label="Filtrer par matière"
             className="module-select"
@@ -366,36 +630,100 @@ function Tutorat({
             onChange={(event) => setFilterMatiere(event.target.value)}
           >
             <option value="">Toutes les matières</option>
+
             {matieres.map((m) => (
               <option key={m.idMatiere} value={m.idMatiere}>
                 {m.nomMatiere}
               </option>
             ))}
           </select>
-        )}
+
+          {tab === 'mes-seances' && (
+            <select
+              aria-label="Filtrer par statut"
+              className="module-select"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+            >
+              <option value="">Tous les statuts</option>
+              <option value="DISPONIBLE">Disponibles</option>
+              <option value="RESERVEE">Réservées</option>
+              <option value="TERMINEE">À valider</option>
+              <option value="VALIDEE">Validées</option>
+              <option value="ANNULEE">Annulées</option>
+            </select>
+          )}
+
+          <select
+            aria-label="Trier les séances"
+            className="module-select"
+            value={sort}
+            onChange={(event) => setSort(event.target.value)}
+          >
+            <option value="date">Date croissante</option>
+            <option value="price-asc">Prix croissant</option>
+            <option value="price-desc">Prix décroissant</option>
+            <option value="duration">Durée croissante</option>
+          </select>
+        </div>
+
+        <p className="results-count">
+          {listeAffichee.length} séance
+          {listeAffichee.length > 1 ? 's' : ''}
+        </p>
       </div>
 
       {loading ? (
-        <p className="no-results">Chargement des séances...</p>
-      ) : listeAffichee.length === 0 ? (
         <p className="no-results">
-          {tab === 'disponibles'
-            ? 'Aucune séance disponible pour cette matière.'
-            : "Vous n'avez aucune séance en tant que tuteur ou étudiant."}
+          Chargement des séances...
         </p>
+      ) : listeAffichee.length === 0 ? (
+        <div className="tutorat-empty">
+          <Calendar size={36} />
+
+          <h3>Aucune séance trouvée</h3>
+
+          <p>
+            {tab === 'disponibles'
+              ? 'Essayez de modifier vos critères de recherche.'
+              : 'Aucune séance personnelle ne correspond à vos filtres.'}
+          </p>
+
+          <button
+            type="button"
+            className="secondary-action-btn"
+            onClick={() => {
+              setSearch('')
+              setFilterMatiere('')
+              setRoleFilter('all')
+              setStatusFilter('')
+            }}
+          >
+            Réinitialiser les filtres
+          </button>
+        </div>
       ) : (
         <div className="module-list">
           {listeAffichee.map((s) => {
-            const estTuteur = s.idTuteur === currentUser.matricule
-            const estEtudiant = s.idEtudiant === currentUser.matricule
-            const busy = busyId === s.idSeance
+            const estTuteur =
+              s.idTuteur === currentUser.matricule
+
+            const estEtudiant =
+              s.idEtudiant === currentUser.matricule
+
+            const busy = busyId !== null
+            const actionEnCours = busyId === s.idSeance
 
             return (
-              <article className="module-card" key={s.idSeance}>
+              <article
+                className="module-card tutorat-card"
+                key={s.idSeance}
+              >
                 <div className="module-card-meta">
                   <span className="status-pill status-info">
                     {nomMatiere(s.idMatiere)}
                   </span>
+
                   <span
                     className={`status-pill ${
                       s.statutSeance === 'DISPONIBLE' ||
@@ -408,83 +736,134 @@ function Tutorat({
                   >
                     {libelleStatut(s.statutSeance)}
                   </span>
-                  <span>
-                    {estTuteur
-                      ? 'Vous êtes tuteur'
-                      : estEtudiant
-                        ? 'Vous êtes inscrit'
-                        : `Tuteur #${s.idTuteur}`}
-                  </span>
                 </div>
 
-                <h3>{s.description || 'Séance de tutorat'}</h3>
+                <div className="tutorat-title">
+                  <div className="tutorat-card-icon">
+                    <GraduationCap size={30} />
+                  </div>
 
-                <div className="module-facts">
-                  <span>
-                    <Calendar size={16} />
-                    {formatDateFr(s.dateHeure)}
-                  </span>
-                  <span>
-                    <Clock size={16} />
-                    {s.dureeSeance} min
-                  </span>
-                  <span className="fact-price">
-                    <Coins size={16} />
-                    {s.prixSeance} tokens
-                  </span>
+                  <div>
+                    <h3>
+                      {s.description || 'Séance de tutorat'}
+                    </h3>
+
+                    <p>
+                      {estTuteur
+                        ? 'Vous êtes le tuteur'
+                        : estEtudiant
+                          ? 'Vous êtes inscrit'
+                          : `Tuteur #${s.idTuteur}`}
+                    </p>
+                  </div>
                 </div>
+
+                <div className="tutorat-facts">
+                  <div>
+                    <Calendar size={20} />
+                    <span>Date et heure</span>
+                    <strong>{formatDateFr(s.dateHeure)}</strong>
+                  </div>
+
+                  <div>
+                    <Clock size={20} />
+                    <span>Durée</span>
+                    <strong>{s.dureeSeance} min</strong>
+                  </div>
+
+                  <div>
+                    <Coins size={20} />
+                    <span>Prix</span>
+                    <strong className="tutorat-price">
+                      {s.prixSeance} STK
+                    </strong>
+                  </div>
+                </div>
+
+                {s.statutSeance === 'RESERVEE' && (
+                  <div className="tutorat-notice">
+                    <ShieldCheck size={18} />
+                    Les tokens sont actuellement en séquestre.
+                  </div>
+                )}
+
+                {s.statutSeance === 'TERMINEE' && (
+                  <div className="tutorat-notice">
+                    <Clock size={18} />
+                    En attente de validation par l'étudiant.
+                  </div>
+                )}
+
+                {s.statutSeance === 'VALIDEE' && (
+                  <div className="tutorat-notice tutorat-success">
+                    <CheckCircle2 size={18} />
+                    Séance validée et paiement effectué.
+                  </div>
+                )}
 
                 <div className="module-actions">
-                  {s.statutSeance === 'DISPONIBLE' && !estTuteur && (
-                    <button
-                      type="button"
-                      className="submit-button inline-action-btn"
-                      disabled={busy}
-                      onClick={() => runAction(s.idSeance, 'reserver')}
-                    >
-                      <ShieldCheck size={16} />
-                      {busy
-                        ? 'Réservation...'
-                        : `Réserver (${s.prixSeance} STK en séquestre)`}
-                    </button>
-                  )}
+                  {s.statutSeance === 'DISPONIBLE' &&
+                    !estTuteur && (
+                      <button
+                        type="button"
+                        className="submit-button inline-action-btn"
+                        disabled={busy}
+                        onClick={() => runAction(s, 'reserver')}
+                      >
+                        <ShieldCheck size={16} />
 
-                  {s.statutSeance === 'RESERVEE' && estTuteur && (
-                    <button
-                      type="button"
-                      className="submit-button inline-action-btn"
-                      disabled={busy}
-                      onClick={() => runAction(s.idSeance, 'terminer')}
-                    >
-                      <CheckCircle2 size={16} />
-                      {busy ? 'Mise à jour...' : 'Marquer comme terminée'}
-                    </button>
-                  )}
+                        {actionEnCours
+                          ? 'Réservation...'
+                          : `Réserver (${s.prixSeance} STK)`}
+                      </button>
+                    )}
 
-                  {s.statutSeance === 'TERMINEE' && estEtudiant && (
-                    <button
-                      type="button"
-                      className="submit-button inline-action-btn"
-                      disabled={busy}
-                      onClick={() => runAction(s.idSeance, 'valider')}
-                    >
-                      <CheckCircle2 size={16} />
-                      {busy ? 'Validation...' : 'Valider et payer le tuteur'}
-                    </button>
-                  )}
+                  {s.statutSeance === 'RESERVEE' &&
+                    estTuteur && (
+                      <button
+                        type="button"
+                        className="submit-button inline-action-btn"
+                        disabled={busy}
+                        onClick={() => runAction(s, 'terminer')}
+                      >
+                        <CheckCircle2 size={16} />
 
-                  {((s.statutSeance === 'DISPONIBLE' && estTuteur) ||
+                        {actionEnCours
+                          ? 'Mise à jour...'
+                          : 'Marquer comme terminée'}
+                      </button>
+                    )}
+
+                  {s.statutSeance === 'TERMINEE' &&
+                    estEtudiant && (
+                      <button
+                        type="button"
+                        className="submit-button inline-action-btn"
+                        disabled={busy}
+                        onClick={() => runAction(s, 'valider')}
+                      >
+                        <CheckCircle2 size={16} />
+
+                        {actionEnCours
+                          ? 'Validation...'
+                          : 'Valider et payer le tuteur'}
+                      </button>
+                    )}
+
+                  {((s.statutSeance === 'DISPONIBLE' &&
+                    estTuteur) ||
                     (s.statutSeance === 'RESERVEE' &&
                       (estTuteur || estEtudiant))) && (
                     <button
                       type="button"
                       className="danger-button"
                       disabled={busy}
-                      onClick={() => runAction(s.idSeance, 'annuler')}
+                      onClick={() => runAction(s, 'annuler')}
                     >
                       <XCircle size={16} />
+
                       {s.statutSeance === 'RESERVEE'
-                        ? 'Annuler (rembourser séquestre)'
+                        ? 'Annuler la réservation'
                         : 'Annuler la séance'}
                     </button>
                   )}
