@@ -28,7 +28,7 @@ import {
   type BackendSoldeResponse,
   type BackendUtilisateur,
 } from './api/client'
-import Auth, { type LoggedUser } from './components/Auth'
+import Auth, { type LoggedUser, type AuthMode } from './components/Auth'
 import Profile from './components/Profile'
 import Wallet from './components/Wallet'
 import SellForm, { type NewOfferSubmission } from './components/SellForm'
@@ -106,10 +106,13 @@ function App() {
   const [productsError, setProductsError] = useState('')
   const [statusBanner, setStatusBanner] = useState('')
   const [authNotice, setAuthNotice] = useState('')
+  const [authMode, setAuthMode] = useState<AuthMode>('login')
+  const [authFormVersion, setAuthFormVersion] = useState(0)
 
   const [currentUser, setCurrentUser] = useState<LoggedUser | null>(() => {
     const saved = localStorage.getItem('studhub_user')
     if (!saved) return null
+
     try {
       const parsed = JSON.parse(saved) as Partial<LoggedUser>
       return parsed.token ? (parsed as LoggedUser) : null
@@ -118,6 +121,7 @@ function App() {
       return null
     }
   })
+
   const [currentPage, setCurrentPage] = useState<
     | 'marketplace'
     | 'cours'
@@ -128,6 +132,7 @@ function App() {
     | 'profile'
     | 'auth'
   >('marketplace')
+
   const [userBalance, setUserBalance] = useState<number | null>(null)
 
   const chargerSolde = useCallback(async (token?: string) => {
@@ -135,6 +140,7 @@ function App() {
       setUserBalance(null)
       return
     }
+
     try {
       const res = await apiRequest<BackendSoldeResponse>('/tokens/solde', {
         token,
@@ -180,33 +186,55 @@ function App() {
       setMobileMenuOpen(false)
       setSelectedProductId(null)
       setCurrentPage(page)
+
       if (page !== 'auth') {
         setAuthNotice('')
       }
+
       if (page !== 'marketplace') {
         setStatusBanner('')
       }
+
       window.scrollTo({ top: 0, behavior: 'smooth' })
     },
     []
   )
 
+  function openAuth(mode: AuthMode = 'login') {
+    setAuthMode(mode)
+    setAuthNotice('')
+    setAuthFormVersion((previous) => previous + 1)
+    navigateTo('auth')
+  }
+
+  function handleGoHome() {
+    setSearch('')
+    setCategory('Toutes')
+    setSort('recent')
+    setStatusBanner('')
+    navigateTo('marketplace')
+  }
+
   const handleSessionExpired = useCallback(() => {
     localStorage.removeItem('studhub_user')
     setCurrentUser(null)
     setUserBalance(null)
+    setAuthMode('login')
+    setAuthFormVersion((previous) => previous + 1)
     setAuthNotice('Votre session a expiré. Veuillez vous reconnecter.')
     setSelectedProductId(null)
+    setMobileMenuOpen(false)
+    setStatusBanner('')
     setCurrentPage('auth')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
 
-  // Vérifie la validité du JWT stocké au démarrage et charge le solde en direct
   useEffect(() => {
     if (!currentUser?.token) {
       setUserBalance(null)
       return
     }
+
     let cancelled = false
 
     Promise.all([
@@ -224,17 +252,16 @@ function App() {
       })
       .catch((err) => {
         if (cancelled) return
+
         if (err instanceof ApiError && err.status === 401) {
-          localStorage.removeItem('studhub_user')
-          setCurrentUser(null)
-          setUserBalance(null)
+          handleSessionExpired()
         }
       })
 
     return () => {
       cancelled = true
     }
-  }, [currentUser?.token])
+  }, [currentUser?.token, handleSessionExpired])
 
   const selectedProduct = allProducts.find(
     (product) => product.id === selectedProductId
@@ -269,19 +296,27 @@ function App() {
     setUserBalance(null)
     setAuthNotice('')
     setStatusBanner('')
-    navigateTo('marketplace')
+    setAuthMode('login')
+    handleGoHome()
   }
 
   function handleViewProduct(id: number) {
     setStatusBanner('')
+    setMobileMenuOpen(false)
     setCurrentPage('marketplace')
     setSelectedProductId(id)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  function scrollToMarketplace() {
+    document
+      .getElementById('marketplace')
+      ?.scrollIntoView({ behavior: 'smooth' })
+  }
+
   async function handleAddProduct(offer: NewOfferSubmission) {
     if (!currentUser?.token) {
-      navigateTo('auth')
+      openAuth('login')
       return
     }
 
@@ -291,6 +326,7 @@ function App() {
     formData.append('prix', String(offer.price))
     formData.append('categorie', offer.category)
     formData.append('etat', offer.condition)
+
     for (const file of offer.files) {
       formData.append('images', file)
     }
@@ -315,13 +351,14 @@ function App() {
         handleSessionExpired()
         return
       }
+
       throw error
     }
   }
 
   async function handleBuyProduct(productId: number) {
     if (!currentUser?.token) {
-      navigateTo('auth')
+      openAuth('login')
       return
     }
 
@@ -332,21 +369,28 @@ function App() {
       })
 
       const boughtName = selectedProduct?.name
-      await Promise.all([chargerOffres(), chargerSolde(currentUser.token)])
+
+      await Promise.all([
+        chargerOffres(),
+        chargerSolde(currentUser.token),
+      ])
 
       setSelectedProductId(null)
       setCurrentPage('marketplace')
+
       setStatusBanner(
         boughtName
           ? `Achat confirmé pour « ${boughtName} » !`
           : 'Achat confirmé !'
       )
+
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         handleSessionExpired()
         return
       }
+
       throw error
     }
   }
@@ -354,150 +398,360 @@ function App() {
   return (
     <>
       <header className="navbar">
-        <div className="brand">
+        <a
+          className="brand"
+          href="#marketplace"
+          aria-label="Retour à l'accueil StudHub"
+          style={{
+            cursor: 'pointer',
+            textDecoration: 'none',
+            color: 'inherit',
+          }}
+          onClick={(event) => {
+            event.preventDefault()
+            handleGoHome()
+          }}
+        >
           <div className="brand-icon">
             <GraduationCap size={28} />
           </div>
+
           <h1>
             Stud<span>Hub</span>
           </h1>
-        </div>
+        </a>
 
         <button
-  type="button"
-  className="mobile-menu-toggle"
-  aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
-  aria-expanded={mobileMenuOpen}
-  aria-controls="main-navigation"
-  onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
->
-  {mobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
-</button>
+          type="button"
+          className="mobile-menu-toggle"
+          aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="main-navigation"
+          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+        >
+          {mobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
+        </button>
 
-<nav
-  id="main-navigation"
-  aria-label="Navigation principale"
-  className={mobileMenuOpen ? 'mobile-open' : ''}
->
+        <nav
+          id="main-navigation"
+          aria-label="Navigation principale"
+          className={mobileMenuOpen ? 'mobile-open' : ''}
+        >
           <a
             href="#marketplace"
             className={currentPage === 'marketplace' ? 'active' : ''}
             onClick={(event) => {
               event.preventDefault()
-              navigateTo('marketplace')
+
+              if (
+                !currentUser &&
+                currentPage === 'marketplace' &&
+                !selectedProduct
+              ) {
+                setMobileMenuOpen(false)
+                scrollToMarketplace()
+              } else {
+                navigateTo('marketplace')
+              }
             }}
           >
             <Store size={18} /> Marketplace
           </a>
 
-          <a
-            href="#cours"
-            className={currentPage === 'cours' ? 'active' : ''}
-            onClick={(event) => {
-              event.preventDefault()
-              navigateTo('cours')
-            }}
-          >
-            <FileText size={18} /> Cours
-          </a>
-
-          <a
-            href="#forum"
-            className={currentPage === 'forum' ? 'active' : ''}
-            onClick={(event) => {
-              event.preventDefault()
-              navigateTo('forum')
-            }}
-          >
-            <MessageSquare size={18} /> Forum
-          </a>
-
-          <a
-            href="#tutorat"
-            className={currentPage === 'tutorat' ? 'active' : ''}
-            onClick={(event) => {
-              event.preventDefault()
-              navigateTo('tutorat')
-            }}
-          >
-            <CalendarClock size={18} /> Tutorat
-          </a>
-
-          <a
-            href="#vendre"
-            className={`sell-nav-button ${currentPage === 'sell' ? 'active' : ''}`}
-            onClick={(event) => {
-              event.preventDefault()
-              navigateTo(currentUser ? 'sell' : 'auth')
-            }}
-          >
-            <PlusCircle size={18} /> Vendre
-          </a>
-
-          <a
-            href="#tokens"
-            className={currentPage === 'wallet' ? 'active' : ''}
-            onClick={(event) => {
-              event.preventDefault()
-              navigateTo('wallet')
-            }}
-          >
-            <WalletIcon size={18} /> Mes tokens
-            {currentUser && userBalance !== null && (
-              <span className="balance-badge">{userBalance} STK</span>
-            )}
-          </a>
-
-          <a
-            href="#profil"
-            className={currentPage === 'profile' ? 'active' : ''}
-            onClick={(event) => {
-              event.preventDefault()
-              navigateTo('profile')
-            }}
-          >
-            <User size={18} /> Profil
-          </a>
-
           {currentUser ? (
-            <a
-              href="#deconnexion"
-              onClick={(event) => {
-                event.preventDefault()
-                handleLogout()
-              }}
-            >
-              <LogOut size={18} /> {currentUser.prenom}
-            </a>
+            <>
+              <a
+                href="#cours"
+                className={currentPage === 'cours' ? 'active' : ''}
+                onClick={(event) => {
+                  event.preventDefault()
+                  navigateTo('cours')
+                }}
+              >
+                <FileText size={18} /> Cours
+              </a>
+
+              <a
+                href="#forum"
+                className={currentPage === 'forum' ? 'active' : ''}
+                onClick={(event) => {
+                  event.preventDefault()
+                  navigateTo('forum')
+                }}
+              >
+                <MessageSquare size={18} /> Forum
+              </a>
+
+              <a
+                href="#tutorat"
+                className={currentPage === 'tutorat' ? 'active' : ''}
+                onClick={(event) => {
+                  event.preventDefault()
+                  navigateTo('tutorat')
+                }}
+              >
+                <CalendarClock size={18} /> Tutorat
+              </a>
+
+              <a
+                href="#vendre"
+                className={`sell-nav-button ${currentPage === 'sell' ? 'active' : ''}`}
+                onClick={(event) => {
+                  event.preventDefault()
+                  navigateTo('sell')
+                }}
+              >
+                <PlusCircle size={18} /> Vendre
+              </a>
+
+              <a
+                href="#tokens"
+                className={currentPage === 'wallet' ? 'active' : ''}
+                onClick={(event) => {
+                  event.preventDefault()
+                  navigateTo('wallet')
+                }}
+              >
+                <WalletIcon size={18} /> Mes tokens
+
+                {userBalance !== null && (
+                  <span className="balance-badge">
+                    {userBalance} STK
+                  </span>
+                )}
+              </a>
+
+              <a
+                href="#profil"
+                className={currentPage === 'profile' ? 'active' : ''}
+                onClick={(event) => {
+                  event.preventDefault()
+                  navigateTo('profile')
+                }}
+              >
+                <User size={18} /> Profil
+              </a>
+
+              <a
+                href="#deconnexion"
+                onClick={(event) => {
+                  event.preventDefault()
+                  handleLogout()
+                }}
+              >
+                <LogOut size={18} /> {currentUser.prenom}
+              </a>
+            </>
           ) : (
-            <a
-              href="#connexion"
-              className={currentPage === 'auth' ? 'active' : ''}
-              onClick={(event) => {
-                event.preventDefault()
-                navigateTo('auth')
-              }}
-            >
-              <LogIn size={18} /> Connexion
-            </a>
+            <>
+              <a
+                href="#connexion"
+                className="guest-login-nav"
+                onClick={(event) => {
+                  event.preventDefault()
+                  openAuth('login')
+                }}
+              >
+                <LogIn size={18} /> Connexion
+              </a>
+
+              <a
+                href="#inscription"
+                className="sell-nav-button"
+                onClick={(event) => {
+                  event.preventDefault()
+                  openAuth('register')
+                }}
+              >
+                <User size={18} /> Inscription
+              </a>
+            </>
           )}
         </nav>
       </header>
 
       <main>
         {currentPage === 'marketplace' && !selectedProduct && (
-          <section className="welcome">
-            <h2>Bienvenue sur StudHub</h2>
+          currentUser ? (
+            <section className="welcome">
+              <h2>Bienvenue sur StudHub</h2>
 
-            <p>
-              La marketplace des étudiants ECAM. Achète et vends des articles
-              grâce à notre système de tokens.
-            </p>
+              <p>
+                La marketplace des étudiants ECAM. Achète et vends des
+                articles grâce à notre système de tokens.
+              </p>
 
-            <a className="welcome-button" href="#marketplace">
-              Découvrir les annonces
-            </a>
-          </section>
+              <a
+                className="welcome-button"
+                href="#marketplace"
+                onClick={(event) => {
+                  event.preventDefault()
+                  scrollToMarketplace()
+                }}
+              >
+                Découvrir les annonces
+              </a>
+            </section>
+          ) : (
+            <>
+              <section className="guest-hero">
+                <div className="guest-hero-content">
+                  <span className="guest-eyebrow">
+                    <GraduationCap size={18} />
+                    La communauté étudiante ECAM
+                  </span>
+
+                  <h2>
+                    Étudiez, échangez,
+                    <span> avancez ensemble.</span>
+                  </h2>
+
+                  <p>
+                    StudHub rassemble les étudiants de l'ECAM autour
+                    d'une plateforme d'échange, de partage de cours
+                    et d'entraide.
+                  </p>
+
+                  <div className="guest-hero-actions">
+                    <button
+                      type="button"
+                      className="guest-primary-button"
+                      onClick={() => openAuth('register')}
+                    >
+                      Créer un compte
+                    </button>
+
+                    <button
+                      type="button"
+                      className="guest-secondary-button"
+                      onClick={() => openAuth('login')}
+                    >
+                      Se connecter
+                    </button>
+                  </div>
+
+                  <a
+                    href="#marketplace"
+                    className="guest-discover-link"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      scrollToMarketplace()
+                    }}
+                  >
+                    Découvrir les annonces ↓
+                  </a>
+                </div>
+              </section>
+
+              <section className="guest-features">
+                <div className="guest-section-heading">
+                  <h2>
+                    Tout ce dont vous avez besoin pour vos études
+                  </h2>
+
+                  <p>
+                    Quatre fonctionnalités, une seule communauté.
+                  </p>
+                </div>
+
+                <div className="guest-features-grid">
+                  {[
+                    {
+                      icon: Store,
+                      title: 'Marketplace',
+                      description:
+                        'Achetez et vendez du matériel, des livres et des accessoires entre étudiants.',
+                      action: 'Voir les annonces',
+                      marketplace: true,
+                    },
+                    {
+                      icon: FileText,
+                      title: 'Cours & synthèses',
+                      description:
+                        'Partagez vos notes et accédez aux ressources pédagogiques des autres étudiants.',
+                      action: 'Découvrir les cours',
+                      marketplace: false,
+                    },
+                    {
+                      icon: MessageSquare,
+                      title: 'Forum',
+                      description:
+                        'Posez vos questions, échangez vos connaissances et aidez les autres étudiants.',
+                      action: 'Rejoindre le forum',
+                      marketplace: false,
+                    },
+                    {
+                      icon: GraduationCap,
+                      title: 'Tutorat',
+                      description:
+                        'Trouvez un tuteur ou proposez votre aide dans les matières que vous maîtrisez.',
+                      action: 'Découvrir le tutorat',
+                      marketplace: false,
+                    },
+                  ].map(
+                    ({
+                      icon: Icon,
+                      title,
+                      description,
+                      action,
+                      marketplace,
+                    }) => (
+                      <article
+                        className="guest-feature-card"
+                        key={title}
+                      >
+                        <div className="guest-feature-icon">
+                          <Icon size={28} />
+                        </div>
+
+                        <h3>{title}</h3>
+                        <p>{description}</p>
+
+                        <button
+                          type="button"
+                          className="guest-feature-link"
+                          onClick={() => {
+                            if (marketplace) {
+                              scrollToMarketplace()
+                            } else {
+                              openAuth('login')
+                            }
+                          }}
+                        >
+                          {action} →
+                        </button>
+                      </article>
+                    )
+                  )}
+                </div>
+              </section>
+
+              <section className="guest-token-section">
+                <div className="guest-token-icon">
+                  <WalletIcon size={36} />
+                </div>
+
+                <div className="guest-token-content">
+                  <h2>Une économie basée sur les tokens</h2>
+
+                  <p>
+                    Gagnez des StudTokens en vendant vos articles,
+                    en partageant vos connaissances ou en proposant
+                    des séances de tutorat. Utilisez-les ensuite
+                    au sein de la communauté.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  className="guest-primary-button"
+                  onClick={() => openAuth('register')}
+                >
+                  Rejoindre StudHub
+                </button>
+              </section>
+            </>
+          )
         )}
 
         {currentPage === 'sell' ? (
@@ -507,35 +761,36 @@ function App() {
           />
         ) : currentPage === 'cours' ? (
           <Cours
+            key={currentUser?.matricule ?? 'guest'}
             currentUser={currentUser}
-            onRequireAuth={() => navigateTo('auth')}
+            onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
             onBalanceChanged={() => chargerSolde(currentUser?.token)}
           />
         ) : currentPage === 'forum' ? (
           <Forum
             currentUser={currentUser}
-            onRequireAuth={() => navigateTo('auth')}
+            onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
             onBalanceChanged={() => chargerSolde(currentUser?.token)}
           />
         ) : currentPage === 'tutorat' ? (
           <Tutorat
             currentUser={currentUser}
-            onRequireAuth={() => navigateTo('auth')}
+            onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
             onBalanceChanged={() => chargerSolde(currentUser?.token)}
           />
         ) : currentPage === 'wallet' ? (
           <Wallet
             currentUser={currentUser}
-            onRequireAuth={() => navigateTo('auth')}
+            onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
           />
         ) : currentPage === 'profile' ? (
           <Profile
             currentUser={currentUser}
-            onRequireAuth={() => navigateTo('auth')}
+            onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
             onLogout={handleLogout}
             onMarketplaceChanged={() => {
@@ -545,11 +800,16 @@ function App() {
           />
         ) : currentPage === 'auth' ? (
           <Auth
+            key={`${authMode}-${authFormVersion}`}
+            initialMode={authMode}
             notice={authNotice}
             onBack={() => navigateTo('marketplace')}
             onSuccess={(user) => {
               setCurrentUser(user)
-              localStorage.setItem('studhub_user', JSON.stringify(user))
+              localStorage.setItem(
+                'studhub_user',
+                JSON.stringify(user)
+              )
               setAuthNotice('')
               navigateTo('marketplace')
             }}
@@ -563,11 +823,18 @@ function App() {
               setCurrentPage('marketplace')
             }}
             onBuy={handleBuyProduct}
-            onRequireAuth={() => navigateTo('auth')}
+            onRequireAuth={() => openAuth('login')}
           />
         ) : (
           <section className="marketplace" id="marketplace">
             <h2>Annonces récentes</h2>
+
+            {!currentUser && (
+              <p className="results-count">
+                Découvrez les articles proposés par les étudiants
+                de l'ECAM. Connectez-vous pour effectuer un achat.
+              </p>
+            )}
 
             {statusBanner && (
               <p className="status-banner" role="status">
@@ -584,6 +851,7 @@ function App() {
             <div className="marketplace-filters">
               <div className="search-bar">
                 <Search size={22} />
+
                 <input
                   type="search"
                   aria-label="Rechercher un article"
@@ -633,7 +901,9 @@ function App() {
             </div>
 
             {loadingProducts ? (
-              <p className="no-results">Chargement des annonces...</p>
+              <p className="no-results">
+                Chargement des annonces...
+              </p>
             ) : filteredProducts.length > 0 ? (
               <div className="products-grid">
                 {filteredProducts.map((product) => (

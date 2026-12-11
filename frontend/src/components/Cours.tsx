@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -31,6 +30,61 @@ type CoursProps = {
   onBalanceChanged: () => void
 }
 
+type CourseVotes = Record<number, boolean>
+
+function readPurchasedCourses(matricule?: number): number[] {
+  if (matricule === undefined) return []
+
+  try {
+    const saved = localStorage.getItem(
+      `studhub_purchased_courses_${matricule}`
+    )
+
+    if (!saved) return []
+
+    const parsed: unknown = JSON.parse(saved)
+
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (id): id is number =>
+            typeof id === 'number' && Number.isSafeInteger(id)
+        )
+      : []
+  } catch {
+    return []
+  }
+}
+
+function readCourseVotes(matricule?: number): CourseVotes {
+  if (matricule === undefined) return {}
+
+  try {
+    const saved = localStorage.getItem(
+      `studhub_course_votes_${matricule}`
+    )
+
+    if (!saved) return {}
+
+    const parsed: unknown = JSON.parse(saved)
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {}
+    }
+
+    const votes: CourseVotes = {}
+
+    for (const [id, vote] of Object.entries(parsed)) {
+      if (Number.isSafeInteger(Number(id)) && typeof vote === 'boolean') {
+        votes[Number(id)] = vote
+      }
+    }
+
+    return votes
+  } catch {
+    return {}
+  }
+}
+
 function Cours({
   currentUser,
   onRequireAuth,
@@ -43,7 +97,15 @@ function Cours({
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('recent')
-  const [purchasedIds, setPurchasedIds] = useState<number[]>([])
+
+  const [purchasedIds, setPurchasedIds] = useState<number[]>(() =>
+    readPurchasedCourses(currentUser?.matricule)
+  )
+
+  const [votes, setVotes] = useState<CourseVotes>(() =>
+    readCourseVotes(currentUser?.matricule)
+  )
+
   const [loading, setLoading] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [titre, setTitre] = useState('')
@@ -55,6 +117,32 @@ function Cours({
   const [busyId, setBusyId] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
+
+  useEffect(() => {
+    if (currentUser?.matricule === undefined) return
+
+    try {
+      localStorage.setItem(
+        `studhub_purchased_courses_${currentUser.matricule}`,
+        JSON.stringify(purchasedIds)
+      )
+    } catch {
+      // Le stockage local peut être indisponible.
+    }
+  }, [purchasedIds, currentUser?.matricule])
+
+  useEffect(() => {
+    if (currentUser?.matricule === undefined) return
+
+    try {
+      localStorage.setItem(
+        `studhub_course_votes_${currentUser.matricule}`,
+        JSON.stringify(votes)
+      )
+    } catch {
+      // Le stockage local peut être indisponible.
+    }
+  }, [votes, currentUser?.matricule])
 
   const chargerCours = useCallback(async () => {
     if (!currentUser?.token) return
@@ -94,10 +182,6 @@ function Cours({
       setLoading(false)
     }
   }, [currentUser?.token, onUnauthorized])
-
-  useEffect(() => {
-    setPurchasedIds([])
-  }, [currentUser?.matricule])
 
   useEffect(() => {
     if (!currentUser?.token) {
@@ -188,7 +272,12 @@ function Cours({
   async function handleAcheter(cours: BackendCours) {
     if (!currentUser?.token || busyId !== null) return
 
-    if (purchasedIds.includes(cours.idCours)) return
+    if (
+      purchasedIds.includes(cours.idCours) ||
+      cours.idAuteur === currentUser.matricule
+    ) {
+      return
+    }
 
     if (cours.prix > 0) {
       const confirmed = window.confirm(
@@ -238,6 +327,14 @@ function Cours({
   async function handleTelecharger(cours: BackendCours) {
     if (!currentUser?.token || busyId !== null) return
 
+    const estAuteur = cours.idAuteur === currentUser.matricule
+    const estAchete = purchasedIds.includes(cours.idCours)
+
+    if (!estAuteur && !estAchete) {
+      setError('Vous devez acheter ce cours avant de le télécharger.')
+      return
+    }
+
     setError('')
     setStatusMessage('')
     setBusyId(cours.idCours)
@@ -271,6 +368,21 @@ function Cours({
   async function handleVoter(cours: BackendCours, pour: boolean) {
     if (!currentUser?.token || busyId !== null) return
 
+    if (cours.idAuteur === currentUser.matricule) {
+      setError('Vous ne pouvez pas voter pour votre propre cours.')
+      return
+    }
+
+    if (!purchasedIds.includes(cours.idCours)) {
+      setError('Vous devez acheter ce cours avant de voter.')
+      return
+    }
+
+    if (votes[cours.idCours] !== undefined) {
+      setError('Vous avez déjà voté pour ce cours.')
+      return
+    }
+
     setError('')
     setStatusMessage('')
     setBusyId(cours.idCours)
@@ -284,11 +396,21 @@ function Cours({
         }
       )
 
+      setVotes((prev) => ({
+        ...prev,
+        [cours.idCours]: pour,
+      }))
+
       setStatusMessage(
-        typeof msg === 'string' && msg ? msg : 'Vote enregistré'
+        typeof msg === 'string' && msg
+          ? msg
+          : pour
+            ? 'Votre vote positif a bien été enregistré !'
+            : 'Votre vote négatif a bien été enregistré.'
       )
 
       onBalanceChanged()
+
       await chargerCours()
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -345,7 +467,8 @@ function Cours({
       const matchesFilter =
         filter === 'all' ||
         (filter === 'free' && c.prix === 0) ||
-        (filter === 'mine' && c.idAuteur === currentUser.matricule)
+        (filter === 'mine' && c.idAuteur === currentUser.matricule) ||
+        (filter === 'purchased' && purchasedIds.includes(c.idCours))
 
       return matchesSearch && matchesMatiere && matchesFilter
     })
@@ -545,6 +668,15 @@ function Cours({
 
           <button
             type="button"
+            className={`category-button ${filter === 'purchased' ? 'selected' : ''}`}
+            aria-pressed={filter === 'purchased'}
+            onClick={() => setFilter('purchased')}
+          >
+            Mes achats
+          </button>
+
+          <button
+            type="button"
             className={`category-button ${filter === 'mine' ? 'selected' : ''}`}
             aria-pressed={filter === 'mine'}
             onClick={() => setFilter('mine')}
@@ -605,6 +737,12 @@ function Cours({
 
             const estAchete =
               purchasedIds.includes(c.idCours)
+
+            const peutTelecharger = estAuteur || estAchete
+
+            const voteUtilisateur = votes[c.idCours]
+
+            const aDejaVote = voteUtilisateur !== undefined
 
             const busy = busyId !== null
 
@@ -681,51 +819,121 @@ function Cours({
                     >
                       <ShoppingCart size={16} />
 
-                      {c.prix === 0
-                        ? "Obtenir l'accès"
-                        : `Acheter (${c.prix} STK)`}
+                      {busyId === c.idCours
+                        ? 'Traitement...'
+                        : c.prix === 0
+                          ? "Obtenir l'accès"
+                          : `Acheter (${c.prix} STK)`}
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    className={
-                      estAuteur || estAchete
-                        ? 'submit-button inline-action-btn'
-                        : 'secondary-action-btn'
-                    }
-                    disabled={busy}
-                    onClick={() => handleTelecharger(c)}
-                  >
-                    <Download size={16} />
-                    Télécharger PDF
-                  </button>
+                  {peutTelecharger && (
+                    <button
+                      type="button"
+                      className="submit-button inline-action-btn"
+                      disabled={busy}
+                      onClick={() => handleTelecharger(c)}
+                    >
+                      <Download size={16} />
+                      Télécharger PDF
+                    </button>
+                  )}
 
-                  {!estAuteur && (
+                  {!estAuteur && estAchete && (
                     <div className="vote-buttons">
                       <button
                         type="button"
                         className="vote-btn up"
                         aria-label="Voter positivement"
-                        disabled={busy}
+                        aria-pressed={voteUtilisateur === true}
+                        disabled={busy || aDejaVote}
                         onClick={() => handleVoter(c, true)}
+                        style={
+                          voteUtilisateur === true
+                            ? {
+                                backgroundColor: '#dcfce7',
+                                color: '#15803d',
+                                borderColor: '#16a34a',
+                                opacity: 1,
+                              }
+                            : undefined
+                        }
                       >
-                        <ThumbsUp size={15} />
-                        Utile
+                        <ThumbsUp
+                          size={15}
+                          fill={
+                            voteUtilisateur === true
+                              ? 'currentColor'
+                              : 'none'
+                          }
+                        />
+
+                        {voteUtilisateur === true
+                          ? 'Vote enregistré'
+                          : 'Utile'}
                       </button>
 
                       <button
                         type="button"
                         className="vote-btn down"
                         aria-label="Voter négativement"
-                        disabled={busy}
+                        aria-pressed={voteUtilisateur === false}
+                        disabled={busy || aDejaVote}
                         onClick={() => handleVoter(c, false)}
+                        style={
+                          voteUtilisateur === false
+                            ? {
+                                backgroundColor: '#fee2e2',
+                                color: '#b91c1c',
+                                borderColor: '#dc2626',
+                                opacity: 1,
+                              }
+                            : undefined
+                        }
                       >
-                        <ThumbsDown size={15} />
+                        <ThumbsDown
+                          size={15}
+                          fill={
+                            voteUtilisateur === false
+                              ? 'currentColor'
+                              : 'none'
+                          }
+                        />
+
+                        {voteUtilisateur === false
+                          ? 'Vote enregistré'
+                          : 'Pas utile'}
                       </button>
                     </div>
                   )}
                 </div>
+
+                {!estAuteur && !estAchete && (
+                  <p
+                    className="results-count"
+                    style={{ marginTop: '12px' }}
+                  >
+                    Obtenez ce cours pour accéder au PDF et donner votre avis.
+                  </p>
+                )}
+
+                {aDejaVote && !estAuteur && estAchete && (
+                  <p
+                    className="results-count"
+                    role="status"
+                    style={{ marginTop: '12px' }}
+                  >
+                    <CheckCircle2
+                      size={15}
+                      style={{
+                        verticalAlign: 'middle',
+                        marginRight: '6px',
+                        color: '#16a34a',
+                      }}
+                    />
+                    Merci, votre avis a été enregistré.
+                  </p>
+                )}
               </article>
             )
           })}

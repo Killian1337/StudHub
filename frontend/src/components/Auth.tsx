@@ -9,24 +9,35 @@ export type LoggedUser = {
   prenom: string
 }
 
+export type AuthMode = 'login' | 'register'
+
 type AuthProps = {
   onBack: () => void
   onSuccess: (user: LoggedUser) => void
   notice?: string
+  initialMode?: AuthMode
 }
 
 function extraireMatriculeEcam(email: string): number | null {
   const match = /^(\d+)@ecam\.be$/i.exec(email)
   if (!match) return null
+
   const matricule = Number(match[1])
+
   if (!Number.isSafeInteger(matricule) || matricule <= 0 || matricule > 2147483647) {
     return null
   }
+
   return matricule
 }
 
-function Auth({ onBack, onSuccess, notice }: AuthProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+function Auth({
+  onBack,
+  onSuccess,
+  notice,
+  initialMode = 'login',
+}: AuthProps) {
+  const [mode, setMode] = useState<AuthMode>(initialMode)
   const [prenom, setPrenom] = useState('')
   const [nom, setNom] = useState('')
   const [email, setEmail] = useState('')
@@ -42,6 +53,7 @@ function Auth({ onBack, onSuccess, notice }: AuthProps) {
         motDePasse: password,
       },
     })
+
     onSuccess(user)
   }
 
@@ -59,6 +71,7 @@ function Auth({ onBack, onSuccess, notice }: AuthProps) {
       }
 
       const idMatriculeEcam = extraireMatriculeEcam(cleanEmail)
+
       if (idMatriculeEcam === null) {
         setMessage(
           'Utilisez votre adresse ECAM au format matricule@ecam.be (ex. 21006@ecam.be).'
@@ -90,7 +103,7 @@ function Auth({ onBack, onSuccess, notice }: AuthProps) {
     }
   }
 
-  function changeMode(nextMode: 'login' | 'register') {
+  function changeMode(nextMode: AuthMode) {
     setMode(nextMode)
     setMessage('')
   }
@@ -105,7 +118,7 @@ function Auth({ onBack, onSuccess, notice }: AuthProps) {
           className="back-button"
           onClick={onBack}
         >
-          ← Retour à la marketplace
+          ← Retour à l'accueil
         </button>
 
         <h2>
@@ -115,7 +128,7 @@ function Auth({ onBack, onSuccess, notice }: AuthProps) {
         <p>
           {mode === 'login'
             ? 'Connectez-vous à votre compte StudHub.'
-            : 'Créez votre compte étudiant StudHub.'}
+            : 'Rejoignez la communauté des étudiants de l’ECAM.'}
         </p>
 
         <form className="auth-form" onSubmit={handleSubmit}>
@@ -200,6 +213,7 @@ function Auth({ onBack, onSuccess, notice }: AuthProps) {
 
           <button
             type="button"
+            disabled={loading}
             onClick={() =>
               changeMode(mode === 'login' ? 'register' : 'login')
             }

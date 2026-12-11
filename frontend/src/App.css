@@ -2785,5 +2785,371 @@
   }
 }
 
+a.brand {
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+
+/* =========================================
+   PAGE D'ACCUEIL PUBLIQUE STUDHUB
+   ========================================= */
+
+html {
+  scroll-behavior: smooth;
+}
+
+.guest-login-nav {
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  padding: 10px 18px;
+  border-radius: 8px;
+}
+
+.guest-login-nav:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Bannière visiteurs */
+
+.guest-hero {
+  min-height: 440px;
+  display: flex;
+  align-items: center;
+  padding: 70px 6%;
+  color: white;
+  background-color: #142d4e;
+  background-image:
+    linear-gradient(
+      90deg,
+      #142d4e 0%,
+      #142d4e 30%,
+      rgba(20, 45, 78, 0.92) 48%,
+      rgba(20, 45, 78, 0.15) 100%
+    ),
+    url('/ecam.webp');
+  background-size: cover;
+  background-position: center;
+}
+
+.guest-hero-content {
+  max-width: 650px;
+}
+
+.guest-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  margin-bottom: 20px;
+  border-radius: 30px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #facc15;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.guest-hero h2 {
+  font-size: clamp(36px, 4vw, 58px);
+  line-height: 1.15;
+  letter-spacing: -1.5px;
+  margin: 0 0 24px;
+  font-weight: 800;
+}
+
+.guest-hero h2 span {
+  display: block;
+  color: var(--secondary);
+}
+
+.guest-hero p {
+  max-width: 540px;
+  font-size: 18px;
+  line-height: 1.8;
+  color: #e2e8f0;
+  margin: 0 0 30px;
+}
+
+.guest-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.guest-primary-button,
+.guest-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px 25px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.2s;
+}
+
+.guest-primary-button {
+  background: var(--secondary);
+  color: var(--primary);
+  border: 1px solid var(--secondary);
+}
+
+.guest-primary-button:hover {
+  background: #e5b800;
+  transform: translateY(-2px);
+}
+
+.guest-secondary-button {
+  background: transparent;
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+}
+
+.guest-secondary-button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.guest-discover-link {
+  display: inline-block;
+  margin-top: 24px;
+  color: #cbd5e1;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.guest-discover-link:hover {
+  color: var(--secondary);
+}
+
+/* Présentation des fonctionnalités */
+
+.guest-features {
+  padding: 65px 6%;
+  background: #ffffff;
+}
+
+.guest-section-heading {
+  text-align: center;
+  margin-bottom: 38px;
+}
+
+.guest-section-heading h2 {
+  color: var(--primary);
+  font-size: 30px;
+  margin: 0 0 12px;
+}
+
+.guest-section-heading p {
+  color: #64748b;
+  font-size: 16px;
+  margin: 0;
+}
+
+.guest-features-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.guest-feature-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 26px;
+  box-shadow: 0 4px 15px rgba(20, 45, 78, 0.04);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.guest-feature-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 8px 24px rgba(20, 45, 78, 0.1);
+}
+
+.guest-feature-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+  background: #eef2f7;
+  color: var(--primary);
+  margin-bottom: 20px;
+}
+
+.guest-feature-card h3 {
+  color: var(--primary);
+  font-size: 20px;
+  margin: 0 0 12px;
+}
+
+.guest-feature-card p {
+  color: #64748b;
+  line-height: 1.7;
+  font-size: 14px;
+  margin: 0 0 22px;
+  flex: 1;
+}
+
+.guest-feature-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.guest-feature-link:hover {
+  text-decoration: underline;
+}
+
+/* Présentation des StudTokens */
+
+.guest-token-section {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin: 0;
+  padding: 38px 6%;
+  background: #142d4e;
+  color: white;
+}
+
+.guest-token-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--secondary);
+  border-radius: 18px;
+}
+
+.guest-token-content {
+  flex: 1;
+}
+
+.guest-token-content h2 {
+  font-size: 25px;
+  margin: 0 0 10px;
+}
+
+.guest-token-content p {
+  color: #cbd5e1;
+  font-size: 15px;
+  line-height: 1.7;
+  max-width: 800px;
+  margin: 0;
+}
+
+.guest-token-section .guest-primary-button {
+  flex-shrink: 0;
+}
+
+/* Accessibilité */
+
+.guest-primary-button:focus-visible,
+.guest-secondary-button:focus-visible,
+.guest-feature-link:focus-visible {
+  outline: 3px solid #eab308;
+  outline-offset: 4px;
+}
+
+/* Tablettes */
+
+@media (max-width: 1100px) {
+  .guest-features-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .guest-token-section {
+    flex-wrap: wrap;
+  }
+
+  .guest-token-content {
+    min-width: 220px;
+  }
+}
+
+/* Smartphones */
+
+@media (max-width: 600px) {
+  .guest-hero {
+    min-height: auto;
+    padding: 45px 22px;
+    background-image:
+      linear-gradient(
+        rgba(20, 45, 78, 0.9),
+        rgba(20, 45, 78, 0.9)
+      ),
+      url('/ecam.webp');
+  }
+
+  .guest-hero h2 {
+    font-size: 35px;
+    letter-spacing: -0.8px;
+  }
+
+  .guest-hero p {
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  .guest-hero-actions {
+    flex-direction: column;
+  }
+
+  .guest-primary-button,
+  .guest-secondary-button {
+    width: 100%;
+  }
+
+  .guest-features {
+    padding: 40px 20px;
+  }
+
+  .guest-section-heading h2 {
+    font-size: 25px;
+  }
+
+  .guest-features-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .guest-feature-card {
+    padding: 22px;
+  }
+
+  .guest-token-section {
+    padding: 30px 22px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+  }
+
+  .guest-token-content {
+    min-width: 0;
+  }
+
+  .guest-token-content h2 {
+    font-size: 23px;
+  }
+
+  .guest-login-nav {
+    text-align: center;
+    justify-content: center;
+  }
+}
 
 
