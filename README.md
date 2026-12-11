@@ -1,31 +1,26 @@
-# 🎓 StudHub
-
-> **Le hub communautaire tout-en-un réservé aux étudiants pour réussir leurs études et faciliter leur vie quotidienne.**
+# StudHub
 
 StudHub est une Progressive Web App (PWA) conçue pour centraliser l'entraide pédagogique, la vie étudiante, l'insertion professionnelle et l'engagement au sein de la communauté étudiante.
 
 ---
 
-## 🚀 Fonctionnalités Principales
+## Fonctionnalités Principales
 
-### 📚 Pédagogie & Entraide
-- **Partage de cours :** Documents filtrés par année et classés par système de votes (upvotes/downvotes).
+### Pédagogie & Entraide
 - **Forum & Tutorat :** Espace de discussion dédié et réservation de sessions de tutorat entre étudiants.
 
-### 🛍️ Vie Étudiante & Économie
-- **Événements :** Organisation et suivi des événements du campus.
-- **Marketplace de seconde main :** Achat, vente et location de matériel (livres, fournitures, tech...).
+### Vie Étudiante & Économie
+- **Marketplace de seconde main :** Achat et vente (livres, fournitures, tech...).
 
-### 💼 Insertion Professionnelle
-- **Espace Recrutement :** Offres de stage et d'alternance notées par la communauté.
-- **Retours d'expérience :** Témoignages et conseils d'anciens élèves (alumni).
+### Engagement & Gamification
+- **Système de réputation :** Récompense pour les auteurs de cours qui reçoivent suffisament de "j'aime"
 
-### 🏆 Engagement & Gamification
-- **Système de réputation :** Attribution de badges d'honneur pour récompenser les membres les plus actifs et aidants.
+### Gestion d'une monnaie virtuelle
+- **STK (Student tokens) :** Monnaie pour acheter et vendre avec système de taxe et d'érosion au cours du temps 
 
 ---
 
-## 🛠️ Tech Stack
+## Tech Stack
 
 - **Frontend :** React (via [Vite](https://vitejs.dev/)) + PWA (`vite-plugin-pwa`)
 - **Backend :** Java / Spring Boot (API REST)
