@@ -13,6 +13,8 @@ import {
   Search,
   GraduationCap,
   Users,
+  Star,
+  ChevronRight,
 } from 'lucide-react'
 import {
   ApiError,
@@ -27,12 +29,14 @@ import {
   type TutoratAction,
 } from '../utils/tutorat'
 import type { LoggedUser } from './Auth'
+import StarRatingEditor from './StarRatingEditor'
 
 type TutoratProps = {
   currentUser: LoggedUser | null
   onRequireAuth: () => void
   onUnauthorized: () => void
   onBalanceChanged: () => void
+  onViewTutor: (tutorMatricule: number) => void
 }
 
 function Tutorat({
@@ -40,6 +44,7 @@ function Tutorat({
   onRequireAuth,
   onUnauthorized,
   onBalanceChanged,
+  onViewTutor,
 }: TutoratProps) {
   const [tab, setTab] = useState<'disponibles' | 'mes-seances'>('disponibles')
   const [matieres, setMatieres] = useState<BackendMatiere[]>([])
@@ -59,6 +64,7 @@ function Tutorat({
   const [idMatiere, setIdMatiere] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
+  const [ratingSeanceId, setRatingSeanceId] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
 
@@ -261,6 +267,43 @@ function Tutorat({
       )
     } finally {
       setBusyId(null)
+    }
+  }
+
+  async function handleRateSeance(
+    idSeance: number,
+    note: number,
+    commentaire: string
+  ) {
+    if (!currentUser?.token || ratingSeanceId !== null) return
+    const commNettoye = commentaire.trim()
+    setError('')
+    setStatusMessage('')
+    setRatingSeanceId(idSeance)
+
+    try {
+      await apiRequest(`/tutorat/seances/${idSeance}/noter`, {
+        method: 'POST',
+        token: currentUser.token,
+        body: {
+          note,
+          commentaire: commNettoye ? commNettoye : null,
+        },
+      })
+      setStatusMessage(`Merci ! Votre avis (${note}/5) a été enregistré.`)
+      await chargerTout()
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized()
+        return
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Impossible d'enregistrer votre avis."
+      )
+    } finally {
+      setRatingSeanceId(null)
     }
   }
 
@@ -727,15 +770,45 @@ function Tutorat({
                       {s.description || 'Séance de tutorat'}
                     </h3>
 
-                    <p>
-                      {estTuteur
-                        ? etudiantNom
-                          ? `Vous êtes le tuteur · Étudiant : ${etudiantNom}`
-                          : 'Vous êtes le tuteur'
-                        : estEtudiant
-                          ? `Vous êtes inscrit · Tuteur : ${tuteurNom}`
-                          : `Tuteur : ${tuteurNom}`}
-                    </p>
+                    <div className="tutorat-author-row">
+                      {estTuteur ? (
+                        <p>
+                          {etudiantNom
+                            ? `Vous êtes le tuteur · Étudiant : ${etudiantNom}`
+                            : 'Vous êtes le tuteur'}
+                        </p>
+                      ) : (
+                        <button
+                          type="button"
+                          className="tutor-link-btn"
+                          onClick={() => onViewTutor(s.idTuteur)}
+                        >
+                          <span>
+                            {estEtudiant
+                              ? `Inscrit · Tuteur : ${tuteurNom}`
+                              : `Tuteur : ${tuteurNom}`}
+                          </span>
+                          <span className="tutor-link-rating">
+                            <Star
+                              size={13}
+                              className={
+                                s.noteTuteur !== null &&
+                                s.noteTuteur !== undefined &&
+                                (s.nbAvisTuteur ?? 0) > 0
+                                  ? 'star-filled'
+                                  : 'star-empty'
+                              }
+                            />
+                            {s.noteTuteur !== null &&
+                            s.noteTuteur !== undefined &&
+                            (s.nbAvisTuteur ?? 0) > 0
+                              ? `${s.noteTuteur.toFixed(1)} (${s.nbAvisTuteur})`
+                              : 'Nouveau'}
+                          </span>
+                          <ChevronRight size={14} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -780,6 +853,20 @@ function Tutorat({
                     <CheckCircle2 size={18} />
                     Séance validée et paiement effectué.
                   </div>
+                )}
+
+                {s.statutSeance === 'VALIDEE' && estEtudiant && (
+                  <StarRatingEditor
+                    label="Noter le tuteur :"
+                    placeholder="Ajouter un commentaire sur la séance (optionnel)..."
+                    noteDonnee={s.noteDonnee}
+                    commentaireDonne={s.commentaireDonne}
+                    disabled={ratingSeanceId !== null}
+                    submitting={ratingSeanceId === s.idSeance}
+                    onSubmit={(note, commentaire) =>
+                      handleRateSeance(s.idSeance, note, commentaire)
+                    }
+                  />
                 )}
 
                 <div className="module-actions">

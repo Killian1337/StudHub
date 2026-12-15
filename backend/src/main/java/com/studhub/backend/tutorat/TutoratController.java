@@ -15,6 +15,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.studhub.backend.marketplace.AvisRequest;
+
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/api/tutorat")
 public class TutoratController {
@@ -74,5 +78,17 @@ public class TutoratController {
     public String annuler(@PathVariable int id, @AuthenticationPrincipal Jwt jwt) {
         service.annuler(matricule(jwt), id);
         return "Séance annulée";
+    }
+
+    @PostMapping("/seances/{id}/noter")
+    public String noter(@PathVariable int id, @Valid @RequestBody AvisRequest req,
+                        @AuthenticationPrincipal Jwt jwt) {
+        service.noterSeance(matricule(jwt), id, req.note(), req.commentaire());
+        return "Avis enregistré";
+    }
+
+    @GetMapping("/tuteurs/{matricule}")
+    public TuteurProfileResponse profilTuteur(@PathVariable int matricule) {
+        return service.profilTuteur(matricule);
     }
 }

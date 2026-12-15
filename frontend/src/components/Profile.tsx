@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import {
   LogOut,
   ShoppingBag,
-  Star,
   Tag,
   Trash2,
   Wallet,
@@ -19,6 +18,7 @@ import {
   Pencil,
   GraduationCap,
   ChevronDown,
+  ChevronRight,
 } from 'lucide-react'
 import {
   ApiError,
@@ -41,6 +41,7 @@ import {
   type TutoratAction,
 } from '../utils/tutorat'
 import type { LoggedUser } from './Auth'
+import StarRatingEditor from './StarRatingEditor'
 
 type ProfileProps = {
   currentUser: LoggedUser | null
@@ -51,6 +52,7 @@ type ProfileProps = {
   onMarketplaceChanged: () => void
   onContactOffer: (idOffre: number, idAcheteur?: number) => Promise<void>
   onEditOffer: (offre: BackendOffre) => void
+  onViewTutor: (tutorMatricule: number) => void
 }
 
 function libelleStatutTransaction(statut: string, role: 'buyer' | 'seller'): string {
@@ -161,6 +163,7 @@ function Profile({
   onMarketplaceChanged,
   onContactOffer,
   onEditOffer,
+  onViewTutor,
 }: ProfileProps) {
   const [profil, setProfil] = useState<BackendUtilisateur | null>(null)
   const [solde, setSolde] = useState<number | null>(null)
@@ -176,6 +179,7 @@ function Profile({
   const [actionMessage, setActionMessage] = useState('')
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [ratingTxId, setRatingTxId] = useState<number | null>(null)
+  const [ratingSeanceId, setRatingSeanceId] = useState<number | null>(null)
   const [busyTxId, setBusyTxId] = useState<number | null>(null)
   const [busySeanceId, setBusySeanceId] = useState<number | null>(null)
 
@@ -192,11 +196,6 @@ function Profile({
     }
   )
   const initializedOpenRef = useRef(false)
-
-  const [hoverRating, setHoverRating] = useState<{
-    txId: number
-    note: number
-  } | null>(null)
 
   const chargerDonnees = useCallback(async () => {
     if (!currentUser?.token) {
@@ -464,17 +463,12 @@ function Profile({
 
   async function handleRateTransaction(
     idTransaction: number,
-    note: number
+    note: number,
+    commentaire: string
   ) {
     if (!currentUser?.token || ratingTxId !== null) return
 
-    if (
-      !window.confirm(
-        `Confirmez-vous votre note de ${note}/5 pour ce vendeur ?`
-      )
-    ) {
-      return
-    }
+    const commNettoye = commentaire.trim()
 
     setError('')
     setActionMessage('')
@@ -486,20 +480,27 @@ function Profile({
         {
           method: 'POST',
           token: currentUser.token,
-          body: { note, commentaire: null },
+          body: {
+            note,
+            commentaire: commNettoye ? commNettoye : null,
+          },
         }
       )
 
       setAchats((prev) =>
         prev.map((a) =>
           a.idTransaction === idTransaction
-            ? { ...a, noteDonnee: note }
+            ? {
+                ...a,
+                noteDonnee: note,
+                commentaireDonne: commNettoye || null,
+              }
             : a
         )
       )
 
       setActionMessage(
-        `Merci ! Votre note de ${note}/5 a été enregistrée.`
+        `Merci ! Votre avis (${note}/5) a été enregistré.`
       )
 
       onMarketplaceChanged()
@@ -512,11 +513,61 @@ function Profile({
       setError(
         err instanceof Error
           ? err.message
-          : "Impossible d'enregistrer votre note."
+          : "Impossible d'enregistrer votre avis."
       )
     } finally {
       setRatingTxId(null)
-      setHoverRating(null)
+    }
+  }
+
+  async function handleRateSeance(
+    idSeance: number,
+    note: number,
+    commentaire: string
+  ) {
+    if (!currentUser?.token || ratingSeanceId !== null) return
+    const commNettoye = commentaire.trim()
+    setError('')
+    setActionMessage('')
+    setRatingSeanceId(idSeance)
+
+    try {
+      await apiRequest(`/tutorat/seances/${idSeance}/noter`, {
+        method: 'POST',
+        token: currentUser.token,
+        body: {
+          note,
+          commentaire: commNettoye ? commNettoye : null,
+        },
+      })
+
+      setSeancesTutorat((prev) =>
+        prev.map((s) =>
+          s.idSeance === idSeance
+            ? {
+                ...s,
+                noteDonnee: note,
+                commentaireDonne: commNettoye || null,
+              }
+            : s
+        )
+      )
+
+      setActionMessage(
+        `Merci ! Votre avis tuteur (${note}/5) a été enregistré.`
+      )
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized()
+        return
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Impossible d'enregistrer votre avis."
+      )
+    } finally {
+      setRatingSeanceId(null)
     }
   }
 
@@ -829,11 +880,23 @@ function Profile({
                           <h3>{seance.description || 'Séance de tutorat'}</h3>
 
                           <p className="profile-offer-meta">
-                            {estTuteur
-                              ? etudiantNom
+                            {estTuteur ? (
+                              etudiantNom
                                 ? `Rôle : Tuteur · Étudiant : ${etudiantNom}`
                                 : 'Rôle : Tuteur (en attente de réservation)'
-                              : `Rôle : Étudiant · Tuteur : ${tuteurNom}`}
+                            ) : (
+                              <>
+                                Rôle : Étudiant ·{' '}
+                                <button
+                                  type="button"
+                                  className="tutor-link-inline"
+                                  onClick={() => onViewTutor(seance.idTuteur)}
+                                >
+                                  Tuteur : {tuteurNom}
+                                  <ChevronRight size={13} />
+                                </button>
+                              </>
+                            )}
                           </p>
 
                           <p className="profile-offer-meta">
@@ -841,6 +904,24 @@ function Profile({
                             {formatDateFr(seance.dateHeure)} ·{' '}
                             {seance.dureeSeance} min
                           </p>
+
+                          {seance.statutSeance === 'VALIDEE' && estEtudiant && (
+                            <StarRatingEditor
+                              label="Noter le tuteur :"
+                              placeholder="Ajouter un commentaire sur la séance (optionnel)..."
+                              noteDonnee={seance.noteDonnee}
+                              commentaireDonne={seance.commentaireDonne}
+                              disabled={ratingSeanceId !== null}
+                              submitting={ratingSeanceId === seance.idSeance}
+                              onSubmit={(note, commentaire) =>
+                                handleRateSeance(
+                                  seance.idSeance,
+                                  note,
+                                  commentaire
+                                )
+                              }
+                            />
+                          )}
                         </div>
 
                         <div className="profile-offer-actions">
@@ -1126,10 +1207,6 @@ function Profile({
               ) : (
                 <div className="profile-offers-list">
                   {filteredPurchases.map((achat) => {
-                    const activeHover =
-                      hoverRating?.txId === achat.idTransaction
-                        ? hoverRating.note
-                        : 0
                     const isEscrow = achat.statut === 'EN_SEQUESTRE'
                     const busy = busyTxId === achat.idTransaction
 
@@ -1202,59 +1279,21 @@ function Profile({
                           )}
 
                           {achat.statut === 'VALIDE' && (
-                            <div className="purchase-rating">
-                              {achat.noteDonnee !== null ? (
-                                <span className="rated-badge">
-                                  <Star size={14} className="star-filled" />
-                                  Noté {achat.noteDonnee}/5
-                                </span>
-                              ) : (
-                                <div
-                                  className="star-picker"
-                                  onMouseLeave={() => setHoverRating(null)}
-                                >
-                                  <span>Noter le vendeur :</span>
-
-                                  {[1, 2, 3, 4, 5].map((value) => (
-                                    <button
-                                      key={value}
-                                      type="button"
-                                      className="star-button"
-                                      aria-label={`Donner ${value} sur 5`}
-                                      disabled={ratingTxId !== null}
-                                      onMouseEnter={() =>
-                                        setHoverRating({
-                                          txId: achat.idTransaction,
-                                          note: value,
-                                        })
-                                      }
-                                      onFocus={() =>
-                                        setHoverRating({
-                                          txId: achat.idTransaction,
-                                          note: value,
-                                        })
-                                      }
-                                      onBlur={() => setHoverRating(null)}
-                                      onClick={() =>
-                                        handleRateTransaction(
-                                          achat.idTransaction,
-                                          value
-                                        )
-                                      }
-                                    >
-                                      <Star
-                                        size={20}
-                                        className={
-                                          value <= activeHover
-                                            ? 'star-filled'
-                                            : 'star-empty'
-                                        }
-                                      />
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
+                            <StarRatingEditor
+                              label="Noter le vendeur :"
+                              placeholder="Ajouter un commentaire sur la vente (optionnel)..."
+                              noteDonnee={achat.noteDonnee}
+                              commentaireDonne={achat.commentaireDonne}
+                              disabled={ratingTxId !== null}
+                              submitting={ratingTxId === achat.idTransaction}
+                              onSubmit={(note, commentaire) =>
+                                handleRateTransaction(
+                                  achat.idTransaction,
+                                  note,
+                                  commentaire
+                                )
+                              }
+                            />
                           )}
                         </div>
 

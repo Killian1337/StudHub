@@ -49,6 +49,7 @@ import type { Product } from './types/Product'
 import ProductDetail from './components/ProductDetail'
 import ProductCard from './components/ProductCard'
 import SellerProfile from './components/SellerProfile'
+import TutorProfile from './components/TutorProfile'
 import BalanceToggleButton from './components/BalanceToggleButton'
 import NotificationBell from './components/NotificationBell'
 import './App.css'
@@ -95,6 +96,12 @@ function App() {
   const [sellerReturnProductId, setSellerReturnProductId] = useState<
     number | null
   >(null)
+  const [selectedTutorMatricule, setSelectedTutorMatricule] = useState<
+    number | null
+  >(null)
+  const [tutorReturnPage, setTutorReturnPage] = useState<'tutorat' | 'profile'>(
+    'tutorat'
+  )
   const [editingOffer, setEditingOffer] = useState<EditableOffer | null>(null)
   const [editReturnTo, setEditReturnTo] = useState<
     'profile' | 'detail' | 'marketplace'
@@ -141,6 +148,7 @@ function App() {
     }
   })
   const [unreadMessages, setUnreadMessages] = useState(0)
+  const [unreadNotifications, setUnreadNotifications] = useState(0)
 
   const toggleBalanceHidden = useCallback(() => {
     setBalanceHidden((prev) => {
@@ -211,6 +219,7 @@ function App() {
       setSelectedProductId(null)
       setSelectedSellerMatricule(null)
       setSellerReturnProductId(null)
+      setSelectedTutorMatricule(null)
       setEditingOffer(null)
       if (page !== 'messages') {
         setActiveConversationId(null)
@@ -255,6 +264,7 @@ function App() {
     setSelectedProductId(null)
     setSelectedSellerMatricule(null)
     setSellerReturnProductId(null)
+    setSelectedTutorMatricule(null)
     setDrawerOpen(false)
     setUserMenuOpen(false)
     setStatusBanner('')
@@ -266,28 +276,43 @@ function App() {
     if (!currentUser?.token) {
       setUserBalance(null)
       setUnreadMessages(0)
+      setUnreadNotifications(0)
       return
     }
 
+    const token = currentUser.token
     let cancelled = false
 
-    Promise.all([
-      apiRequest<BackendUtilisateur>('/utilisateurs/moi', {
-        token: currentUser.token,
-      }),
-      apiRequest<BackendSoldeResponse>('/tokens/solde', {
-        token: currentUser.token,
-      }),
-      apiRequest<BackendConversationResume[]>('/conversations', {
-        token: currentUser.token,
-      }).catch(() => [] as BackendConversationResume[]),
-    ])
-      .then(([, soldeRes, convs]) => {
+    async function rafraichirAlertes() {
+      try {
+        const [convs, notifRes] = await Promise.all([
+          apiRequest<BackendConversationResume[]>('/conversations', {
+            token,
+          }).catch(() => [] as BackendConversationResume[]),
+          apiRequest<{ nonLues: number }>('/notifications/non-lues/count', {
+            token,
+          }).catch(() => ({ nonLues: 0 })),
+        ])
         if (!cancelled) {
-          setUserBalance(soldeRes.solde)
           setUnreadMessages(
             convs.reduce((sum, c) => sum + (c.nonLus || 0), 0)
           )
+          setUnreadNotifications(notifRes.nonLues ?? 0)
+        }
+      } catch (err) {
+        if (!cancelled && err instanceof ApiError && err.status === 401) {
+          handleSessionExpired()
+        }
+      }
+    }
+
+    Promise.all([
+      apiRequest<BackendUtilisateur>('/utilisateurs/moi', { token }),
+      apiRequest<BackendSoldeResponse>('/tokens/solde', { token }),
+    ])
+      .then(([, soldeRes]) => {
+        if (!cancelled) {
+          setUserBalance(soldeRes.solde)
         }
       })
       .catch((err) => {
@@ -298,8 +323,12 @@ function App() {
         }
       })
 
+    rafraichirAlertes()
+    const interval = window.setInterval(rafraichirAlertes, 10000)
+
     return () => {
       cancelled = true
+      window.clearInterval(interval)
     }
   }, [currentUser?.token, handleSessionExpired])
 
@@ -335,6 +364,7 @@ function App() {
     setCurrentUser(null)
     setUserBalance(null)
     setUnreadMessages(0)
+    setUnreadNotifications(0)
     setActiveConversationId(null)
     setAuthNotice('')
     setStatusBanner('')
@@ -386,9 +416,29 @@ function App() {
     setStatusBanner('')
     setDrawerOpen(false)
     setUserMenuOpen(false)
+    setSelectedTutorMatricule(null)
     setSellerReturnProductId(selectedProductId)
     setSelectedSellerMatricule(sellerMatricule)
     setCurrentPage('marketplace')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function handleViewTutor(
+    tutorMatricule: number,
+    returnTo: 'tutorat' | 'profile'
+  ) {
+    if (!currentUser?.token) {
+      openAuth('login')
+      return
+    }
+    setStatusBanner('')
+    setDrawerOpen(false)
+    setUserMenuOpen(false)
+    setSelectedSellerMatricule(null)
+    setSelectedProductId(null)
+    setTutorReturnPage(returnTo)
+    setSelectedTutorMatricule(tutorMatricule)
+    setCurrentPage('tutorat')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -611,6 +661,8 @@ function App() {
     ? `${currentUser.prenom.charAt(0)}${currentUser.nom.charAt(0)}`.toUpperCase()
     : ''
 
+  const hasNavbarAlert = unreadMessages > 0 || unreadNotifications > 0
+
   const currentSectionLabel =
     currentPage === 'cours'
       ? 'Cours & PDF'
@@ -685,24 +737,6 @@ function App() {
                 <span>Vendre</span>
               </button>
 
-              <button
-                type="button"
-                className={`navbar-messages-btn ${currentPage === 'messages' ? 'active' : ''}`}
-                aria-label="Ouvrir mes messages"
-                onClick={() => navigateTo('messages')}
-              >
-                <MessageCircle size={19} />
-                {unreadMessages > 0 && (
-                  <span className="navbar-unread-dot">{unreadMessages}</span>
-                )}
-              </button>
-
-              <NotificationBell
-                currentUser={currentUser}
-                onNavigate={(page) => navigateTo(page)}
-                onUnauthorized={handleSessionExpired}
-              />
-
               <div className="navbar-wallet-group">
                 <button
                   type="button"
@@ -730,12 +764,22 @@ function App() {
               <div className="user-menu-wrapper" ref={userMenuRef}>
                 <button
                   type="button"
-                  className="user-avatar-trigger"
+                  className={`user-avatar-trigger ${hasNavbarAlert ? 'has-alert' : ''}`}
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
+                  aria-label={
+                    hasNavbarAlert
+                      ? `${currentUser.prenom} (messages ou notifications non lus)`
+                      : currentUser.prenom
+                  }
                   onClick={() => setUserMenuOpen((prev) => !prev)}
                 >
-                  <span className="user-avatar-circle">{userInitials}</span>
+                  <span className="user-avatar-circle">
+                    {userInitials}
+                    {hasNavbarAlert && (
+                      <span className="user-avatar-alert-dot" aria-hidden="true" />
+                    )}
+                  </span>
                   <span className="user-avatar-name">{currentUser.prenom}</span>
                   <ChevronDown
                     size={16}
@@ -769,6 +813,32 @@ function App() {
                       <WalletIcon size={16} />
                       Mon portefeuille
                     </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="user-dropdown-item-with-badge"
+                      onClick={() => navigateTo('messages')}
+                    >
+                      <span className="user-dropdown-item-label">
+                        <MessageCircle size={16} />
+                        Messages
+                      </span>
+                      {unreadMessages > 0 && (
+                        <span className="user-dropdown-alert-badge">
+                          {unreadMessages > 9 ? '9+' : unreadMessages}
+                        </span>
+                      )}
+                    </button>
+
+                    <NotificationBell
+                      currentUser={currentUser}
+                      unreadCount={unreadNotifications}
+                      onUnreadCountChange={setUnreadNotifications}
+                      onNavigate={(page) => navigateTo(page)}
+                      onCloseMenu={() => setUserMenuOpen(false)}
+                      onUnauthorized={handleSessionExpired}
+                    />
 
                     <div className="user-dropdown-divider" />
 
@@ -1234,12 +1304,33 @@ function App() {
             onUnauthorized={handleSessionExpired}
             onBalanceChanged={() => chargerSolde(currentUser?.token)}
           />
+        ) : selectedTutorMatricule !== null ? (
+          <TutorProfile
+            tutorMatricule={selectedTutorMatricule}
+            currentUser={currentUser}
+            backLabel={
+              tutorReturnPage === 'profile'
+                ? 'Retour à mon profil'
+                : 'Retour au tutorat'
+            }
+            onBack={() => {
+              const target = tutorReturnPage
+              setSelectedTutorMatricule(null)
+              setCurrentPage(target)
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+            onOpenMyProfile={() => navigateTo('profile')}
+            onBalanceChanged={() => chargerSolde(currentUser?.token)}
+            onRequireAuth={() => openAuth('login')}
+            onUnauthorized={handleSessionExpired}
+          />
         ) : currentPage === 'tutorat' ? (
           <Tutorat
             currentUser={currentUser}
             onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
             onBalanceChanged={() => chargerSolde(currentUser?.token)}
+            onViewTutor={(matricule) => handleViewTutor(matricule, 'tutorat')}
           />
         ) : currentPage === 'messages' ? (
           <Messages
@@ -1284,6 +1375,7 @@ function App() {
                 'profile'
               )
             }
+            onViewTutor={(matricule) => handleViewTutor(matricule, 'profile')}
           />
         ) : currentPage === 'auth' ? (
           <Auth

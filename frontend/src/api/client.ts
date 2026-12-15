@@ -61,6 +61,7 @@ export type BackendTransactionMarketplace = {
   idOffre: number
   idMatriculeEcam: number
   noteDonnee: number | null
+  commentaireDonne?: string | null
   valideAcheteur: boolean
   valideVendeur: boolean
   idVendeur: number
@@ -163,6 +164,30 @@ export type BackendSeanceTutorat = {
   idEtudiant: number | null
   tuteurNomAffiche?: string | null
   etudiantNomAffiche?: string | null
+  noteTuteur?: number | null
+  nbAvisTuteur?: number
+  noteDonnee?: number | null
+  commentaireDonne?: string | null
+}
+
+export type BackendAvisTutoratPublic = {
+  idSeance: number
+  note: number
+  commentaire: string | null
+  dateAvis: string
+  etudiantNomAffiche: string
+  nomMatiere: string | null
+  descriptionSeance: string | null
+}
+
+export type BackendTuteurProfile = {
+  idMatriculeEcam: number
+  nomAffiche: string
+  noteMoyenne: number | null
+  nbAvis: number
+  nbSeancesValidees: number
+  seancesDisponibles: BackendSeanceTutorat[]
+  avis: BackendAvisTutoratPublic[]
 }
 
 export type BackendCours = {
@@ -383,6 +408,15 @@ export function getOffreFallback(titre: string): {
     return { category: 'Maison', image: '/products/lampe.jpg' }
   }
   return { category: 'Accessoires', image: '/products/sac.jpg' }
+}
+
+export function extraireInitiales(nomAffiche: string): string {
+  const parts = nomAffiche.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'EC'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return (
+    parts[0].charAt(0).toUpperCase() + parts[1].charAt(0).toUpperCase()
+  )
 }
 
 export function formatDateFr(isoDate: string): string {

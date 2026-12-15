@@ -10,6 +10,7 @@ import {
 import {
   ApiError,
   apiRequest,
+  extraireInitiales,
   formatDateFr,
   type BackendOffre,
   type BackendVendeurProfile,
@@ -28,15 +29,6 @@ type SellerProfileProps = {
   onOpenMyProfile: () => void
   onRequireAuth: () => void
   onUnauthorized: () => void
-}
-
-function extraireInitiales(nomAffiche: string): string {
-  const parts = nomAffiche.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return 'EC'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return (
-    parts[0].charAt(0).toUpperCase() + parts[1].charAt(0).toUpperCase()
-  )
 }
 
 function SellerProfile({

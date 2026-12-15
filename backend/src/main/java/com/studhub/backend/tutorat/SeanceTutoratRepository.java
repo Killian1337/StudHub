@@ -17,10 +17,17 @@ public class SeanceTutoratRepository {
         "SELECT s.id_seance, s.description, s.prix_seance, s.statut_seance, " +
         "s.date_heure, s.duree_seance, s.id_matiere, s.id_tuteur, s.id_etudiant, " +
         "ut.prenom AS tuteur_prenom, ut.nom AS tuteur_nom, " +
-        "ue.prenom AS etudiant_prenom, ue.nom AS etudiant_nom " +
+        "ue.prenom AS etudiant_prenom, ue.nom AS etudiant_nom, " +
+        "av.note_moyenne, COALESCE(av.nb_avis, 0) AS nb_avis, " +
+        "a.note AS note_donnee, a.commentaire AS commentaire_donne " +
         "FROM \"Seance_tutorat\" s " +
         "JOIN \"Utilisateur\" ut ON ut.id_matricule_ecam = s.id_tuteur " +
-        "LEFT JOIN \"Utilisateur\" ue ON ue.id_matricule_ecam = s.id_etudiant ";
+        "LEFT JOIN \"Utilisateur\" ue ON ue.id_matricule_ecam = s.id_etudiant " +
+        "LEFT JOIN \"Avis_tutorat\" a ON a.id_seance = s.id_seance " +
+        "LEFT JOIN (" +
+        "  SELECT id_tuteur, AVG(note)::double precision AS note_moyenne, COUNT(*)::int AS nb_avis " +
+        "  FROM \"Avis_tutorat\" GROUP BY id_tuteur" +
+        ") av ON av.id_tuteur = s.id_tuteur ";
 
     private final JdbcTemplate jdbc;
 
@@ -46,7 +53,11 @@ public class SeanceTutoratRepository {
             idTuteur,
             idEtudiant,
             tuteurNom,
-            etudiantNom);
+            etudiantNom,
+            (Double) rs.getObject("note_moyenne"),
+            rs.getInt("nb_avis"),
+            (Integer) rs.getObject("note_donnee"),
+            rs.getString("commentaire_donne"));
     };
 
     public int creer(SeanceRequest r, int matriculeTuteur) {
@@ -73,6 +84,20 @@ public class SeanceTutoratRepository {
         return jdbc.query(
             SELECT_SEANCE + "WHERE s.id_tuteur = ? OR s.id_etudiant = ? ORDER BY s.date_heure DESC",
             MAPPER, matricule, matricule);
+    }
+
+    public List<SeanceTutorat> listerDisponiblesParTuteur(int matriculeTuteur) {
+        return jdbc.query(
+            SELECT_SEANCE + "WHERE s.id_tuteur = ? AND s.statut_seance = 'DISPONIBLE' AND s.date_heure > now() " +
+            "ORDER BY s.date_heure",
+            MAPPER, matriculeTuteur);
+    }
+
+    public int compterValideesParTuteur(int matriculeTuteur) {
+        Integer n = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM \"Seance_tutorat\" WHERE id_tuteur = ? AND statut_seance = 'VALIDEE'",
+            Integer.class, matriculeTuteur);
+        return n == null ? 0 : n;
     }
 
     public Optional<SeanceTutorat> trouverParId(int id) {

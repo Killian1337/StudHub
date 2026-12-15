@@ -10,6 +10,7 @@ public record TransactionMarketplace(
     int idOffre,
     int idMatriculeEcam,
     Integer noteDonnee,
+    String commentaireDonne,
     boolean valideAcheteur,
     boolean valideVendeur,
     int idVendeur,
