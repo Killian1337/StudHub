@@ -1,4 +1,4 @@
-package com.studhub.backend.marketplace;
+package com.studhub.backend.common;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

@@ -191,16 +191,16 @@ public class TutoratService {
     }
 
     /** Profil public d'un tuteur : nom affiché (Prénom N.), note moyenne, séances validées, séances disponibles et avis. */
-    public TuteurProfileResponse profilTuteur(int matricule) {
+    public TuteurProfilResponse profilTuteur(int matricule) {
         Utilisateur tuteur = utilisateur(matricule);
         List<SeanceTutorat> seancesDisponibles = seanceRepo.listerDisponiblesParTuteur(matricule);
-        List<TuteurProfileResponse.AvisPublic> avis = avisRepo.listerParTuteur(matricule);
+        List<TuteurProfilResponse.AvisPublic> avis = avisRepo.listerParTuteur(matricule);
         int nbValidees = seanceRepo.compterValideesParTuteur(matricule);
         Double noteMoyenne = avis.isEmpty()
             ? null
-            : avis.stream().mapToInt(TuteurProfileResponse.AvisPublic::note).average().orElse(0.0);
+            : avis.stream().mapToInt(TuteurProfilResponse.AvisPublic::note).average().orElse(0.0);
 
-        return new TuteurProfileResponse(
+        return new TuteurProfilResponse(
             matricule, tuteur.nomAffiche(), noteMoyenne, avis.size(), nbValidees, seancesDisponibles, avis);
     }
 }

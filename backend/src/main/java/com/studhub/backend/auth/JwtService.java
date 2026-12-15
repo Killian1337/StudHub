@@ -1,4 +1,4 @@
-package com.studhub.backend.config;
+package com.studhub.backend.auth;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

@@ -3,7 +3,7 @@ package com.studhub.backend.tutorat;
 import java.time.LocalDateTime;
 import java.util.List;
 
-public record TuteurProfileResponse(
+public record TuteurProfilResponse(
     int idMatriculeEcam,
     String nomAffiche,
     Double noteMoyenne,

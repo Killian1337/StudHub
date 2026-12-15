@@ -25,7 +25,7 @@ public class AvisTutoratRepository {
     }
 
     /** Liste les avis reçus par un tuteur (nom étudiant au format Prénom N.). */
-    public List<TuteurProfileResponse.AvisPublic> listerParTuteur(int idTuteur) {
+    public List<TuteurProfilResponse.AvisPublic> listerParTuteur(int idTuteur) {
         return jdbc.query(
             "SELECT a.id_seance, a.note, a.commentaire, a.date_avis, a.id_etudiant, " +
             "u.prenom AS etudiant_prenom, u.nom AS etudiant_nom, " +
@@ -36,7 +36,7 @@ public class AvisTutoratRepository {
             "LEFT JOIN \"Matieres\" m ON m.id_matiere = s.id_matiere " +
             "WHERE a.id_tuteur = ? " +
             "ORDER BY a.date_avis DESC",
-            (rs, n) -> new TuteurProfileResponse.AvisPublic(
+            (rs, n) -> new TuteurProfilResponse.AvisPublic(
                 rs.getInt("id_seance"),
                 rs.getInt("note"),
                 rs.getString("commentaire"),

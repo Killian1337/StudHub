@@ -32,7 +32,7 @@ public class MessagerieController {
     }
 
     @GetMapping("/conversations")
-    public List<ConversationResume> mesConversations(@AuthenticationPrincipal Jwt jwt) {
+    public List<ConversationResumeResponse> mesConversations(@AuthenticationPrincipal Jwt jwt) {
         return service.mesConversations(matricule(jwt));
     }
 

@@ -20,16 +20,16 @@ public class CoursService {
     private final CoursRepository coursRepo;
     private final UtilisateurRepository utilisateurRepo;
     private final TokenService tokenService;
-    private final StockageService stockageService;
+    private final StockagePdfService stockagePdfService;
     private final NotificationService notificationService;
 
     public CoursService(CoursRepository coursRepo, UtilisateurRepository utilisateurRepo,
-                        TokenService tokenService, StockageService stockageService,
+                        TokenService tokenService, StockagePdfService stockagePdfService,
                         NotificationService notificationService) {
         this.coursRepo = coursRepo;
         this.utilisateurRepo = utilisateurRepo;
         this.tokenService = tokenService;
-        this.stockageService = stockageService;
+        this.stockagePdfService = stockagePdfService;
         this.notificationService = notificationService;
     }
 
@@ -41,7 +41,7 @@ public class CoursService {
         if (prix < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Prix invalide");
         }
-        String nomStocke = stockageService.enregistrerPdf(fichier);
+        String nomStocke = stockagePdfService.enregistrerPdf(fichier);
         return coursRepo.creer(new Cours(0, titre, description, nomStocke,
             fichier.getOriginalFilename(), null, prix, "VALIDE", idMatiere, matricule));
     }

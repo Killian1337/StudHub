@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.studhub.backend.common.AvisRequest;
+
 import jakarta.validation.Valid;
 
 @RestController
@@ -30,11 +32,11 @@ import jakarta.validation.Valid;
 public class MarketplaceController {
 
     private final OffreRepository offreRepo;
-    private final TransactionRepository transactionRepo;
+    private final TransactionMarketplaceRepository transactionRepo;
     private final MarketplaceService service;
     private final StockageImageService stockageImage;
 
-    public MarketplaceController(OffreRepository offreRepo, TransactionRepository transactionRepo,
+    public MarketplaceController(OffreRepository offreRepo, TransactionMarketplaceRepository transactionRepo,
                                  MarketplaceService service, StockageImageService stockageImage) {
         this.offreRepo = offreRepo;
         this.transactionRepo = transactionRepo;
@@ -52,7 +54,7 @@ public class MarketplaceController {
     }
 
     @GetMapping("/vendeurs/{matricule}")
-    public VendeurProfileResponse profilVendeur(@PathVariable int matricule) {
+    public VendeurProfilResponse profilVendeur(@PathVariable int matricule) {
         return service.profilVendeur(matricule);
     }
 

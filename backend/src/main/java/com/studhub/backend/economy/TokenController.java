@@ -10,8 +10,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.studhub.backend.utilisateur.Portefeuille;
-import com.studhub.backend.utilisateur.PortefeuilleRepository;
 import com.studhub.backend.utilisateur.Utilisateur;
 import com.studhub.backend.utilisateur.UtilisateurRepository;
 

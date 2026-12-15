@@ -8,11 +8,11 @@ import org.springframework.stereotype.Repository;
 import com.studhub.backend.utilisateur.Utilisateur;
 
 @Repository
-public class AvisRepository {
+public class AvisMarketplaceRepository {
 
     private final JdbcTemplate jdbc;
 
-    public AvisRepository(JdbcTemplate jdbc) {
+    public AvisMarketplaceRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -25,7 +25,7 @@ public class AvisRepository {
     }
 
     /** Liste les avis reçus par un vendeur (nom acheteur au format Prénom N.). */
-    public List<VendeurProfileResponse.AvisPublic> listerParVendeur(int idVendeur) {
+    public List<VendeurProfilResponse.AvisPublic> listerParVendeur(int idVendeur) {
         return jdbc.query(
             "SELECT a.id_transaction, a.note, a.commentaire, a.date_avis, a.id_acheteur, " +
             "u.prenom AS acheteur_prenom, u.nom AS acheteur_nom, o.titre AS titre_offre " +
@@ -35,7 +35,7 @@ public class AvisRepository {
             "JOIN \"Offres_marketplace\" o ON o.id_offre = t.id_offre " +
             "WHERE a.id_vendeur = ? " +
             "ORDER BY a.date_avis DESC",
-            (rs, n) -> new VendeurProfileResponse.AvisPublic(
+            (rs, n) -> new VendeurProfilResponse.AvisPublic(
                 rs.getInt("id_transaction"),
                 rs.getInt("note"),
                 rs.getString("commentaire"),

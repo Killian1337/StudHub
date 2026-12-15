@@ -3,7 +3,7 @@ package com.studhub.backend.marketplace;
 import java.time.LocalDateTime;
 import java.util.List;
 
-public record VendeurProfileResponse(
+public record VendeurProfilResponse(
     int idMatriculeEcam,
     String nomAffiche,
     Double noteMoyenne,

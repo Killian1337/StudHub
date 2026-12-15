@@ -32,6 +32,25 @@ public class ForumService {
     }
 
     @Transactional
+    public int repondre(int matriculeRepondeur, int idPoste, String contenu) {
+        PostForum post = postRepo.trouverParId(idPoste)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post introuvable"));
+        int idReponse = reponseRepo.creer(idPoste, matriculeRepondeur, contenu);
+        if (post.idMatriculeEcam() != matriculeRepondeur) {
+            String auteur = utilisateurRepo.trouverParMatricule(matriculeRepondeur)
+                .map(Utilisateur::nomAffiche)
+                .orElse("Un étudiant");
+            notificationService.notifier(
+                post.idMatriculeEcam(),
+                "FORUM",
+                "Nouvelle réponse sur le forum",
+                auteur + " a répondu à votre question « " + post.titre() + " ».",
+                "forum");
+        }
+        return idReponse;
+    }
+
+    @Transactional
     public void accepterReponse(int matriculeDemandeur, int idReponse) {
         ReponseForum reponse = reponseRepo.trouverParId(idReponse)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réponse introuvable"));

@@ -9,8 +9,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studhub.backend.economy.PortefeuilleRepository;
 import com.studhub.backend.economy.TokenService;
-import com.studhub.backend.utilisateur.PortefeuilleRepository;
 import com.studhub.backend.utilisateur.Utilisateur;
 import com.studhub.backend.utilisateur.UtilisateurRepository;
 

@@ -16,11 +16,11 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-public class StockageService {
+public class StockagePdfService {
 
     private final Path dossier;
 
-    public StockageService(@Value("${studhub.storage.dir:uploads}") String dir) throws IOException {
+    public StockagePdfService(@Value("${studhub.storage.dir:uploads}") String dir) throws IOException {
         this.dossier = Path.of(dir).toAbsolutePath().normalize();
         Files.createDirectories(dossier);
     }

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Repository;
 import com.studhub.backend.utilisateur.Utilisateur;
 
 @Repository
-public class TransactionRepository {
+public class TransactionMarketplaceRepository {
 
     private static final String SELECT_TX =
         "SELECT t.id_transaction, t.date_transaction, t.montant, t.statut, t.id_offre, " +
@@ -59,7 +59,7 @@ public class TransactionRepository {
 
     private final JdbcTemplate jdbc;
 
-    public TransactionRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public TransactionMarketplaceRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     public int enregistrer(int idOffre, int matriculeAcheteur, int montant, String statut) {
         return jdbc.queryForObject(

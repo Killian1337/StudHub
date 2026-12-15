@@ -1,12 +1,12 @@
-package com.studhub.backend.utilisateur;
+package com.studhub.backend.economy;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
-import java.time.LocalDate;
-import java.util.List;
 
 @Repository
 public class PortefeuilleRepository {
@@ -21,8 +21,6 @@ public class PortefeuilleRepository {
         rs.getInt("id_portefeuille"),
         rs.getInt("nbr_de_token"));
 
-    // ---------- CRÉER ----------
-    // Crée un portefeuille et renvoie l'identifiant généré par la base
     public int creer(int soldeInitial) {
         return jdbc.queryForObject(
             "INSERT INTO \"Portefeuille\" (nbr_de_token, creation_portefeuille) " +
@@ -30,15 +28,12 @@ public class PortefeuilleRepository {
             Integer.class, soldeInitial);
     }
 
-    // ---------- CHERCHER ----------
     public Optional<Portefeuille> trouverParId(int id) {
         return jdbc.query(
             "SELECT id_portefeuille, nbr_de_token FROM \"Portefeuille\" WHERE id_portefeuille = ?",
             MAPPER, id).stream().findFirst();
     }
 
-    // ---------- MODIFIER LE SOLDE ----------
-    // Retire des tokens. Renvoie false si le solde est insuffisant.
     public boolean debiter(int id, int montant) {
         return jdbc.update(
             "UPDATE \"Portefeuille\" SET nbr_de_token = nbr_de_token - ? " +
@@ -46,7 +41,6 @@ public class PortefeuilleRepository {
             montant, id, montant) == 1;
     }
 
-    // Ajoute des tokens
     public void crediter(int id, int montant) {
         jdbc.update(
             "UPDATE \"Portefeuille\" SET nbr_de_token = nbr_de_token + ? " +

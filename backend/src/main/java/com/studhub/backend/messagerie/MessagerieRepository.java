@@ -40,7 +40,7 @@ public class MessagerieRepository {
                 rs.getTimestamp(4).toLocalDateTime()), idConversation).stream().findFirst();
     }
 
-    public List<ConversationResume> listerPour(int matricule) {
+    public List<ConversationResumeResponse> listerPour(int matricule) {
         return jdbc.query("""
             SELECT c.id_conversation, c.id_offre, o.titre, o.id_matricule_ecam, c.id_acheteur,
               (SELECT m.contenu FROM "Message_conversation" m
@@ -70,7 +70,7 @@ public class MessagerieRepository {
                         imageOffre = arr[0];
                     }
                 }
-                return new ConversationResume(
+                return new ConversationResumeResponse(
                     rs.getInt(1),
                     rs.getInt(2),
                     rs.getString(3),

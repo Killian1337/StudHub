@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.studhub.backend.marketplace.AvisRequest;
+import com.studhub.backend.common.AvisRequest;
 
 import jakarta.validation.Valid;
 
@@ -88,7 +88,7 @@ public class TutoratController {
     }
 
     @GetMapping("/tuteurs/{matricule}")
-    public TuteurProfileResponse profilTuteur(@PathVariable int matricule) {
+    public TuteurProfilResponse profilTuteur(@PathVariable int matricule) {
         return service.profilTuteur(matricule);
     }
 }

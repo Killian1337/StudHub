@@ -1,0 +1,14 @@
+package com.studhub.backend.messagerie;
+
+public record ConversationResumeResponse(
+    int idConversation,
+    int idOffre,
+    String titreOffre,
+    int idVendeur,
+    int idAcheteur,
+    String dernierMessage,
+    int nonLus,
+    String vendeurNomAffiche,
+    String acheteurNomAffiche,
+    String imageOffre
+) {}

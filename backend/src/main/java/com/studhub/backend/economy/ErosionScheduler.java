@@ -3,9 +3,6 @@ package com.studhub.backend.economy;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.studhub.backend.utilisateur.ErosionDue;
-import com.studhub.backend.utilisateur.PortefeuilleRepository;
-
 @Component
 public class ErosionScheduler {
 
