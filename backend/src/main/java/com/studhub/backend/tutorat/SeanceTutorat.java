@@ -11,5 +11,7 @@ public record SeanceTutorat(
     int dureeSeance,
     int idMatiere,
     int idTuteur,
-    Integer idEtudiant
+    Integer idEtudiant,
+    String tuteurNomAffiche,
+    String etudiantNomAffiche
 ) {}

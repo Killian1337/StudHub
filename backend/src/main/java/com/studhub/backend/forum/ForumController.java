@@ -13,6 +13,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+
+import com.studhub.backend.notification.NotificationService;
+import com.studhub.backend.utilisateur.Utilisateur;
+import com.studhub.backend.utilisateur.UtilisateurRepository;
+
 import jakarta.validation.Valid;
 
 @RestController
@@ -22,12 +27,17 @@ public class ForumController {
     private final PostForumRepository postRepo;
     private final ReponseForumRepository reponseRepo;
     private final ForumService forumService;
+    private final UtilisateurRepository utilisateurRepo;
+    private final NotificationService notificationService;
 
     public ForumController(PostForumRepository postRepo, ReponseForumRepository reponseRepo,
-                           ForumService forumService) {
+                           ForumService forumService, UtilisateurRepository utilisateurRepo,
+                           NotificationService notificationService) {
         this.postRepo = postRepo;
         this.reponseRepo = reponseRepo;
         this.forumService = forumService;
+        this.utilisateurRepo = utilisateurRepo;
+        this.notificationService = notificationService;
     }
 
     @GetMapping("/posts")
@@ -55,9 +65,22 @@ public class ForumController {
     @ResponseStatus(HttpStatus.CREATED)
     public int repondre(@PathVariable int id, @Valid @RequestBody ReponseRequest r,
                         @AuthenticationPrincipal Jwt jwt) {
-        postRepo.trouverParId(id)
+        PostForum post = postRepo.trouverParId(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post introuvable"));
-        return reponseRepo.creer(id, Integer.parseInt(jwt.getSubject()), r.contenu());
+        int matriculeRepondeur = Integer.parseInt(jwt.getSubject());
+        int idReponse = reponseRepo.creer(id, matriculeRepondeur, r.contenu());
+        if (post.idMatriculeEcam() != matriculeRepondeur) {
+            String auteur = utilisateurRepo.trouverParMatricule(matriculeRepondeur)
+                .map(Utilisateur::nomAffiche)
+                .orElse("Un étudiant");
+            notificationService.notifier(
+                post.idMatriculeEcam(),
+                "FORUM",
+                "Nouvelle réponse sur le forum",
+                auteur + " a répondu à votre question « " + post.titre() + " ».",
+                "forum");
+        }
+        return idReponse;
     }
     
     @PostMapping("/reponses/{id}/accepter")

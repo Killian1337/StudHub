@@ -1,5 +1,16 @@
 import { useState } from 'react'
-import { ArrowLeft, Coins, User, Tag, ShoppingCart, Star } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronRight,
+  Coins,
+  MessageCircle,
+  User,
+  Tag,
+  ShoppingCart,
+  ShieldCheck,
+  Star,
+  Pencil,
+} from 'lucide-react'
 import type { Product } from '../types/Product'
 import type { LoggedUser } from './Auth'
 import ImageCarousel from './ImageCarousel'
@@ -9,7 +20,10 @@ type ProductDetailProps = {
   currentUser: LoggedUser | null
   onBack: () => void
   onBuy: (productId: number) => Promise<void>
+  onContact: (productId: number) => Promise<void>
   onRequireAuth: () => void
+  onViewSeller: (sellerMatricule: number) => void
+  onEdit?: (product: Product) => void
 }
 
 function ProductDetail({
@@ -17,9 +31,13 @@ function ProductDetail({
   currentUser,
   onBack,
   onBuy,
+  onContact,
   onRequireAuth,
+  onViewSeller,
+  onEdit,
 }: ProductDetailProps) {
   const [buying, setBuying] = useState(false)
+  const [contacting, setContacting] = useState(false)
   const [error, setError] = useState('')
 
   const isOwnOffer =
@@ -44,6 +62,26 @@ function ProductDetail({
       )
     } finally {
       setBuying(false)
+    }
+  }
+
+  async function handleContactClick() {
+    if (!currentUser) {
+      onRequireAuth()
+      return
+    }
+    setError('')
+    setContacting(true)
+    try {
+      await onContact(product.id)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Impossible d'ouvrir la conversation."
+      )
+    } finally {
+      setContacting(false)
     }
   }
 
@@ -74,7 +112,7 @@ function ProductDetail({
 
           <p className="detail-price">
             <Coins size={30} />
-            {product.price} tokens
+            {product.price} STK
           </p>
 
           <div className="detail-attributes">
@@ -86,33 +124,59 @@ function ProductDetail({
               </div>
             </div>
 
-            <div className="detail-attribute detail-seller-card">
-              <User size={22} />
-              <div>
-                <small>Vendeur</small>
-                <strong>{product.seller}</strong>
-                <div className="seller-rating">
-                  <Star
-                    size={15}
-                    className={
-                      product.sellerRating !== null &&
-                      product.sellerReviewCount > 0
-                        ? 'star-filled'
-                        : 'star-empty'
-                    }
-                  />
-                  {product.sellerRating !== null &&
-                  product.sellerReviewCount > 0 ? (
-                    <span>
-                      {product.sellerRating.toFixed(1)} / 5 (
-                      {product.sellerReviewCount} avis)
-                    </span>
-                  ) : (
-                    <span>Nouveau vendeur · Aucun avis</span>
-                  )}
+            {product.sellerMatricule !== undefined ? (
+              <button
+                type="button"
+                className="detail-attribute detail-seller-card detail-seller-clickable"
+                aria-label={
+                  currentUser
+                    ? `Voir le profil de ${product.seller}`
+                    : 'Se connecter pour voir le profil du vendeur'
+                }
+                onClick={() => {
+                  if (!currentUser) {
+                    onRequireAuth()
+                    return
+                  }
+                  onViewSeller(product.sellerMatricule!)
+                }}
+              >
+                <User size={22} />
+                <div className="detail-seller-content">
+                  <small>Vendeur</small>
+                  <strong>{product.seller}</strong>
+                  <div className="seller-rating">
+                    <Star
+                      size={15}
+                      className={
+                        product.sellerRating !== null &&
+                        product.sellerReviewCount > 0
+                          ? 'star-filled'
+                          : 'star-empty'
+                      }
+                    />
+                    {product.sellerRating !== null &&
+                    product.sellerReviewCount > 0 ? (
+                      <span>
+                        {product.sellerRating.toFixed(1)} / 5 (
+                        {product.sellerReviewCount} avis)
+                      </span>
+                    ) : (
+                      <span>Nouveau vendeur · Aucun avis</span>
+                    )}
+                  </div>
+                </div>
+                <ChevronRight size={18} className="detail-seller-chevron" />
+              </button>
+            ) : (
+              <div className="detail-attribute detail-seller-card">
+                <User size={22} />
+                <div>
+                  <small>Vendeur</small>
+                  <strong>{product.seller}</strong>
                 </div>
               </div>
-            </div>
+            )}
           </div>
 
           <h3>Description</h3>
@@ -125,24 +189,61 @@ function ProductDetail({
           )}
 
           {isOwnOffer ? (
-            <button type="button" className="buy-button" disabled>
-              <ShoppingCart size={22} />
-              C'est votre annonce
-            </button>
+            onEdit ? (
+              <button
+                type="button"
+                className="buy-button"
+                onClick={() => onEdit(product)}
+              >
+                <Pencil size={20} />
+                Modifier mon annonce
+              </button>
+            ) : (
+              <button type="button" className="buy-button" disabled>
+                <ShoppingCart size={22} />
+                C'est votre annonce
+              </button>
+            )
           ) : (
-            <button
-              type="button"
-              className="buy-button"
-              disabled={buying}
-              onClick={handleBuyClick}
-            >
-              <ShoppingCart size={22} />
-              {!currentUser
-                ? 'Se connecter pour acheter'
-                : buying
-                  ? 'Achat en cours...'
-                  : `Acheter pour ${product.price} tokens`}
-            </button>
+            <div className="detail-cta-group">
+              <button
+                type="button"
+                className="buy-button"
+                disabled={buying || contacting}
+                onClick={handleBuyClick}
+              >
+                <ShoppingCart size={22} />
+                {!currentUser
+                  ? 'Se connecter pour acheter'
+                  : buying
+                    ? 'Réservation...'
+                    : `Réserver pour ${product.price} STK`}
+              </button>
+
+              {currentUser && (
+                <button
+                  type="button"
+                  className="contact-seller-button"
+                  disabled={buying || contacting}
+                  onClick={handleContactClick}
+                >
+                  <MessageCircle size={20} />
+                  {contacting ? 'Ouverture...' : 'Contacter le vendeur'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {!isOwnOffer && (
+            <div className="escrow-info-box">
+              <ShieldCheck size={18} />
+              <p>
+                <strong>Paiement protégé :</strong> vos STK sont mis de côté
+                lors de la réservation et versés au vendeur uniquement lorsque{' '}
+                <strong>vous et le vendeur</strong> confirmez la remise lors de
+                la rencontre (depuis <em>Mon profil</em>).
+              </p>
+            </div>
           )}
         </div>
       </div>

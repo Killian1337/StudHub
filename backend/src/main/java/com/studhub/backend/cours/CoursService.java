@@ -7,6 +7,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.studhub.backend.economy.TokenService;
+import com.studhub.backend.notification.NotificationService;
 import com.studhub.backend.utilisateur.Utilisateur;
 import com.studhub.backend.utilisateur.UtilisateurRepository;
 
@@ -20,13 +21,16 @@ public class CoursService {
     private final UtilisateurRepository utilisateurRepo;
     private final TokenService tokenService;
     private final StockageService stockageService;
+    private final NotificationService notificationService;
 
     public CoursService(CoursRepository coursRepo, UtilisateurRepository utilisateurRepo,
-                        TokenService tokenService, StockageService stockageService) {
+                        TokenService tokenService, StockageService stockageService,
+                        NotificationService notificationService) {
         this.coursRepo = coursRepo;
         this.utilisateurRepo = utilisateurRepo;
         this.tokenService = tokenService;
         this.stockageService = stockageService;
+        this.notificationService = notificationService;
     }
 
     public int publier(int matricule, String titre, String description, int prix,
@@ -75,6 +79,13 @@ public class CoursService {
                                     prix, "ACHAT_COURS");
         }
         coursRepo.enregistrerAcces(matricule, idCours, prix);
+        notificationService.notifier(
+            auteur.idMatriculeEcam(),
+            "COURS",
+            "Cours acheté",
+            acheteur.nomAffiche() + " a débloqué votre cours « " + cours.titre() + " »"
+                + (prix > 0 ? " (" + prix + " STK)." : " (gratuit)."),
+            prix > 0 ? "wallet" : "cours");
     }
 
     @Transactional
@@ -99,6 +110,12 @@ public class CoursService {
             Utilisateur auteur = utilisateurRepo.trouverParMatricule(cours.idMatriculeEcam())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Auteur introuvable"));
             tokenService.creer(auteur.idPortefeuille(), RECOMPENSE_AUTEUR, "RECOMPENSE_COURS");
+            notificationService.notifier(
+                auteur.idMatriculeEcam(),
+                "COURS",
+                "Récompense qualité (+" + RECOMPENSE_AUTEUR + " STK)",
+                "Votre cours « " + cours.titre() + " » a atteint " + SEUIL_VOTES + " votes positifs !",
+                "wallet");
             return "Vote enregistré : l'auteur reçoit " + RECOMPENSE_AUTEUR + " STK";
         }
         if (coursRepo.compterVotes(idCours, -1) >= SEUIL_VOTES

@@ -3,6 +3,7 @@ package com.studhub.backend.marketplace;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.UUID;
 
@@ -63,7 +64,7 @@ public class StockageImageService {
             if (chemin.startsWith(dossier)) {
                 Files.deleteIfExists(chemin);
             }
-        } catch (IOException ignored) {
+        } catch (IOException | InvalidPathException ignored) {
             // Nettoyage best-effort
         }
     }

@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.studhub.backend.economy.TokenService;
+import com.studhub.backend.notification.NotificationService;
 import com.studhub.backend.utilisateur.Utilisateur;
 import com.studhub.backend.utilisateur.UtilisateurRepository;
 
@@ -18,13 +19,16 @@ public class ForumService {
     private final ReponseForumRepository reponseRepo;
     private final UtilisateurRepository utilisateurRepo;
     private final TokenService tokenService;
+    private final NotificationService notificationService;
 
     public ForumService(PostForumRepository postRepo, ReponseForumRepository reponseRepo,
-                        UtilisateurRepository utilisateurRepo, TokenService tokenService) {
+                        UtilisateurRepository utilisateurRepo, TokenService tokenService,
+                        NotificationService notificationService) {
         this.postRepo = postRepo;
         this.reponseRepo = reponseRepo;
         this.utilisateurRepo = utilisateurRepo;
         this.tokenService = tokenService;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -49,5 +53,11 @@ public class ForumService {
 
         reponseRepo.marquerAcceptee(idReponse);
         tokenService.creer(auteurReponse.idPortefeuille(), RECOMPENSE_REPONSE_ACCEPTEE, "REPONSE_ACCEPTEE");
+        notificationService.notifier(
+            auteurReponse.idMatriculeEcam(),
+            "FORUM",
+            "Réponse acceptée (+5 STK)",
+            "Votre réponse sur « " + post.titre() + " » a été acceptée !",
+            "wallet");
     }
 }

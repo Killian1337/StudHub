@@ -1,6 +1,5 @@
 package com.studhub.backend.marketplace;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -15,6 +14,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -28,9 +28,6 @@ import jakarta.validation.Valid;
 @RestController
 @RequestMapping("/api/marketplace")
 public class MarketplaceController {
-
-    private static final int MIN_IMAGES = 1;
-    private static final int MAX_IMAGES = 5;
 
     private final OffreRepository offreRepo;
     private final TransactionRepository transactionRepo;
@@ -52,6 +49,11 @@ public class MarketplaceController {
     public Offre lire(@PathVariable int id) {
         return offreRepo.trouverParId(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Offre introuvable"));
+    }
+
+    @GetMapping("/vendeurs/{matricule}")
+    public VendeurProfileResponse profilVendeur(@PathVariable int matricule) {
+        return service.profilVendeur(matricule);
     }
 
     @GetMapping("/images/{nom}")
@@ -80,35 +82,24 @@ public class MarketplaceController {
             @RequestParam(required = false, defaultValue = "Accessoires") String categorie,
             @RequestParam(required = false, defaultValue = "Bon état") String etat,
             @RequestParam(value = "images", required = false) List<MultipartFile> images) {
+        return service.publierOffre(
+            Integer.parseInt(jwt.getSubject()), titre, description, prix, categorie, etat, images);
+    }
 
-        String titreNettoye = titre == null ? "" : titre.trim();
-        if (titreNettoye.isEmpty() || titreNettoye.length() > 100) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le titre doit contenir entre 1 et 100 caractères");
-        }
-        String descNettoyee = description == null ? "" : description.trim();
-        if (descNettoyee.length() > 1000) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La description ne doit pas dépasser 1000 caractères");
-        }
-        if (prix <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le prix doit être un entier positif");
-        }
-        if (images == null || images.size() < MIN_IMAGES || images.size() > MAX_IMAGES) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Une annonce doit contenir entre " + MIN_IMAGES + " et " + MAX_IMAGES + " photos");
-        }
-
-        List<String> nomsStockes = new ArrayList<>();
-        try {
-            for (MultipartFile fichier : images) {
-                nomsStockes.add(stockageImage.enregistrerImage(fichier));
-            }
-            int matricule = Integer.parseInt(jwt.getSubject());
-            return offreRepo.creer(matricule, titreNettoye, descNettoyee, prix, categorie, etat, nomsStockes);
-        } catch (RuntimeException e) {
-            nomsStockes.forEach(stockageImage::supprimerSilencieusement);
-            throw e;
-        }
+    @PutMapping(value = "/offres/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Offre modifierMultipart(
+            @PathVariable int id,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam String titre,
+            @RequestParam(required = false) String description,
+            @RequestParam int prix,
+            @RequestParam(required = false, defaultValue = "Accessoires") String categorie,
+            @RequestParam(required = false, defaultValue = "Bon état") String etat,
+            @RequestParam(value = "ordrePhotos", required = false) List<String> ordrePhotos,
+            @RequestParam(value = "images", required = false) List<MultipartFile> images) {
+        return service.modifierOffre(
+            Integer.parseInt(jwt.getSubject()), id, titre, description, prix,
+            categorie, etat, ordrePhotos, images);
     }
 
     @PostMapping("/offres/{id}/acheter")
@@ -119,6 +110,21 @@ public class MarketplaceController {
     @GetMapping("/achats")
     public List<TransactionMarketplace> achats(@AuthenticationPrincipal Jwt jwt) {
         return transactionRepo.listerParAcheteur(Integer.parseInt(jwt.getSubject()));
+    }
+
+    @GetMapping("/ventes")
+    public List<TransactionMarketplace> ventes(@AuthenticationPrincipal Jwt jwt) {
+        return transactionRepo.listerParVendeur(Integer.parseInt(jwt.getSubject()));
+    }
+
+    @PostMapping("/transactions/{id}/valider")
+    public String valider(@PathVariable int id, @AuthenticationPrincipal Jwt jwt) {
+        return service.validerTransaction(Integer.parseInt(jwt.getSubject()), id);
+    }
+
+    @PostMapping("/transactions/{id}/annuler")
+    public String annuler(@PathVariable int id, @AuthenticationPrincipal Jwt jwt) {
+        return service.annulerTransaction(Integer.parseInt(jwt.getSubject()), id);
     }
 
     @GetMapping("/mes-offres")

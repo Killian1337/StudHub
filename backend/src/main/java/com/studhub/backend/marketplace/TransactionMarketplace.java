@@ -9,5 +9,12 @@ public record TransactionMarketplace(
     String statut,
     int idOffre,
     int idMatriculeEcam,
-    Integer noteDonnee
+    Integer noteDonnee,
+    boolean valideAcheteur,
+    boolean valideVendeur,
+    int idVendeur,
+    String titreOffre,
+    String imageOffre,
+    String acheteurNomAffiche,
+    String vendeurNomAffiche
 ) {}

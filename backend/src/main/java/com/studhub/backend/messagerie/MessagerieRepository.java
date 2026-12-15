@@ -1,10 +1,13 @@
 package com.studhub.backend.messagerie;
 
+import java.sql.Array;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+
+import com.studhub.backend.utilisateur.Utilisateur;
 
 @Repository
 public class MessagerieRepository {
@@ -45,12 +48,40 @@ public class MessagerieRepository {
                  ORDER BY m.date_envoi DESC, m.id_message DESC LIMIT 1),
               (SELECT count(*) FROM "Message_conversation" m
                  WHERE m.id_conversation = c.id_conversation
-                   AND m.id_expediteur <> ? AND NOT m.lu)
-            FROM "Conversation" c JOIN "Offres_marketplace" o ON o.id_offre = c.id_offre
+                   AND m.id_expediteur <> ? AND NOT m.lu),
+              uv.prenom, uv.nom, ua.prenom, ua.nom, o.images
+            FROM "Conversation" c
+            JOIN "Offres_marketplace" o ON o.id_offre = c.id_offre
+            JOIN "Utilisateur" uv ON uv.id_matricule_ecam = o.id_matricule_ecam
+            JOIN "Utilisateur" ua ON ua.id_matricule_ecam = c.id_acheteur
             WHERE c.id_acheteur = ? OR o.id_matricule_ecam = ?
-            ORDER BY c.id_conversation DESC""",
-            (rs, i) -> new ConversationResume(rs.getInt(1), rs.getInt(2), rs.getString(3),
-                rs.getInt(4), rs.getInt(5), rs.getString(6), rs.getInt(7)),
+            ORDER BY COALESCE(
+              (SELECT MAX(m.date_envoi) FROM "Message_conversation" m WHERE m.id_conversation = c.id_conversation),
+              c.date_creation
+            ) DESC, c.id_conversation DESC""",
+            (rs, i) -> {
+                int idVendeur = rs.getInt(4);
+                int idAcheteur = rs.getInt(5);
+                String imageOffre = null;
+                Array sqlArray = rs.getArray(12);
+                if (sqlArray != null) {
+                    Object raw = sqlArray.getArray();
+                    if (raw instanceof String[] arr && arr.length > 0) {
+                        imageOffre = arr[0];
+                    }
+                }
+                return new ConversationResume(
+                    rs.getInt(1),
+                    rs.getInt(2),
+                    rs.getString(3),
+                    idVendeur,
+                    idAcheteur,
+                    rs.getString(6),
+                    rs.getInt(7),
+                    Utilisateur.nomAffiche(rs.getString(8), rs.getString(9), idVendeur),
+                    Utilisateur.nomAffiche(rs.getString(10), rs.getString(11), idAcheteur),
+                    imageOffre);
+            },
             matricule, matricule, matricule);
     }
 

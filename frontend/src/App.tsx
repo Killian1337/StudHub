@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Store,
   PlusCircle,
@@ -18,12 +18,18 @@ import {
   FileText,
   Menu,
   X,
+  ChevronDown,
+  RotateCcw,
+  MessageCircle,
 } from 'lucide-react'
 import {
   ApiError,
   apiFormData,
   apiRequest,
+  getOffreFallback,
   resolveOffreImageUrl,
+  type BackendConversation,
+  type BackendConversationResume,
   type BackendOffre,
   type BackendSoldeResponse,
   type BackendUtilisateur,
@@ -31,46 +37,25 @@ import {
 import Auth, { type LoggedUser, type AuthMode } from './components/Auth'
 import Profile from './components/Profile'
 import Wallet from './components/Wallet'
-import SellForm, { type NewOfferSubmission } from './components/SellForm'
+import SellForm, {
+  type EditableOffer,
+  type NewOfferSubmission,
+} from './components/SellForm'
 import Forum from './components/Forum'
 import Tutorat from './components/Tutorat'
 import Cours from './components/Cours'
+import Messages from './components/Messages'
 import type { Product } from './types/Product'
 import ProductDetail from './components/ProductDetail'
 import ProductCard from './components/ProductCard'
+import SellerProfile from './components/SellerProfile'
+import BalanceToggleButton from './components/BalanceToggleButton'
+import NotificationBell from './components/NotificationBell'
 import './App.css'
 
 function mapOffreToProduct(offre: BackendOffre): Product {
-  const lower = offre.titre.toLowerCase()
-
-  let fallbackCategory = 'Accessoires'
-  let fallbackImage = '/products/sac.jpg'
-
-  if (
-    lower.includes('livre') ||
-    lower.includes('syllabus') ||
-    lower.includes('cahier')
-  ) {
-    fallbackCategory = 'Livres'
-    fallbackImage = '/products/livres.jpg'
-  } else if (lower.includes('calculatrice')) {
-    fallbackCategory = 'Électronique'
-    fallbackImage = '/products/calculatrice.jpg'
-  } else if (
-    lower.includes('arduino') ||
-    lower.includes('souris') ||
-    lower.includes('ordinateur') ||
-    lower.includes('pc')
-  ) {
-    fallbackCategory = 'Électronique'
-    fallbackImage = '/products/ordinateur.jpg'
-  } else if (lower.includes('casque')) {
-    fallbackCategory = 'Électronique'
-    fallbackImage = '/products/casque.jpg'
-  } else if (lower.includes('lampe')) {
-    fallbackCategory = 'Maison'
-    fallbackImage = '/products/lampe.jpg'
-  }
+  const { category: fallbackCategory, image: fallbackImage } =
+    getOffreFallback(offre.titre)
 
   const resolvedImages =
     offre.images && offre.images.length > 0
@@ -83,6 +68,7 @@ function mapOffreToProduct(offre: BackendOffre): Product {
     price: Number(offre.prix),
     image: resolvedImages[0],
     images: resolvedImages,
+    rawImages: offre.images ?? [],
     category: offre.categorie || fallbackCategory,
     description: offre.description ?? '',
     seller: offre.vendeurNomAffiche || `Étudiant #${offre.idMatriculeEcam}`,
@@ -94,13 +80,25 @@ function mapOffreToProduct(offre: BackendOffre): Product {
 }
 
 function App() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const userMenuRef = useRef<HTMLDivElement | null>(null)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('Toutes')
   const [sort, setSort] = useState('recent')
   const [selectedProductId, setSelectedProductId] = useState<number | null>(
     null
   )
+  const [selectedSellerMatricule, setSelectedSellerMatricule] = useState<
+    number | null
+  >(null)
+  const [sellerReturnProductId, setSellerReturnProductId] = useState<
+    number | null
+  >(null)
+  const [editingOffer, setEditingOffer] = useState<EditableOffer | null>(null)
+  const [editReturnTo, setEditReturnTo] = useState<
+    'profile' | 'detail' | 'marketplace'
+  >('marketplace')
   const [allProducts, setAllProducts] = useState<Product[]>([])
   const [loadingProducts, setLoadingProducts] = useState(true)
   const [productsError, setProductsError] = useState('')
@@ -127,6 +125,7 @@ function App() {
     | 'cours'
     | 'forum'
     | 'tutorat'
+    | 'messages'
     | 'sell'
     | 'wallet'
     | 'profile'
@@ -134,6 +133,29 @@ function App() {
   >('marketplace')
 
   const [userBalance, setUserBalance] = useState<number | null>(null)
+  const [balanceHidden, setBalanceHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('studhub_hide_balance') === 'true'
+    } catch {
+      return false
+    }
+  })
+  const [unreadMessages, setUnreadMessages] = useState(0)
+
+  const toggleBalanceHidden = useCallback(() => {
+    setBalanceHidden((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('studhub_hide_balance', String(next))
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }, [])
+  const [activeConversationId, setActiveConversationId] = useState<
+    number | null
+  >(null)
 
   const chargerSolde = useCallback(async (token?: string) => {
     if (!token) {
@@ -178,13 +200,21 @@ function App() {
         | 'cours'
         | 'forum'
         | 'tutorat'
+        | 'messages'
         | 'sell'
         | 'wallet'
         | 'profile'
         | 'auth'
     ) => {
-      setMobileMenuOpen(false)
+      setDrawerOpen(false)
+      setUserMenuOpen(false)
       setSelectedProductId(null)
+      setSelectedSellerMatricule(null)
+      setSellerReturnProductId(null)
+      setEditingOffer(null)
+      if (page !== 'messages') {
+        setActiveConversationId(null)
+      }
       setCurrentPage(page)
 
       if (page !== 'auth') {
@@ -223,7 +253,10 @@ function App() {
     setAuthFormVersion((previous) => previous + 1)
     setAuthNotice('Votre session a expiré. Veuillez vous reconnecter.')
     setSelectedProductId(null)
-    setMobileMenuOpen(false)
+    setSelectedSellerMatricule(null)
+    setSellerReturnProductId(null)
+    setDrawerOpen(false)
+    setUserMenuOpen(false)
     setStatusBanner('')
     setCurrentPage('auth')
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -232,6 +265,7 @@ function App() {
   useEffect(() => {
     if (!currentUser?.token) {
       setUserBalance(null)
+      setUnreadMessages(0)
       return
     }
 
@@ -244,10 +278,16 @@ function App() {
       apiRequest<BackendSoldeResponse>('/tokens/solde', {
         token: currentUser.token,
       }),
+      apiRequest<BackendConversationResume[]>('/conversations', {
+        token: currentUser.token,
+      }).catch(() => [] as BackendConversationResume[]),
     ])
-      .then(([, soldeRes]) => {
+      .then(([, soldeRes, convs]) => {
         if (!cancelled) {
           setUserBalance(soldeRes.solde)
+          setUnreadMessages(
+            convs.reduce((sum, c) => sum + (c.nonLus || 0), 0)
+          )
         }
       })
       .catch((err) => {
@@ -294,17 +334,61 @@ function App() {
     localStorage.removeItem('studhub_user')
     setCurrentUser(null)
     setUserBalance(null)
+    setUnreadMessages(0)
+    setActiveConversationId(null)
     setAuthNotice('')
     setStatusBanner('')
     setAuthMode('login')
     handleGoHome()
   }
 
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setDrawerOpen(false)
+        setUserMenuOpen(false)
+      }
+    }
+
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        userMenuRef.current &&
+        !userMenuRef.current.contains(event.target as Node)
+      ) {
+        setUserMenuOpen(false)
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [])
+
   function handleViewProduct(id: number) {
     setStatusBanner('')
-    setMobileMenuOpen(false)
+    setDrawerOpen(false)
+    setUserMenuOpen(false)
+    setSelectedSellerMatricule(null)
+    setSellerReturnProductId(null)
     setCurrentPage('marketplace')
     setSelectedProductId(id)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function handleViewSeller(sellerMatricule: number) {
+    if (!currentUser?.token) {
+      openAuth('login')
+      return
+    }
+    setStatusBanner('')
+    setDrawerOpen(false)
+    setUserMenuOpen(false)
+    setSellerReturnProductId(selectedProductId)
+    setSelectedSellerMatricule(sellerMatricule)
+    setCurrentPage('marketplace')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -314,12 +398,10 @@ function App() {
       ?.scrollIntoView({ behavior: 'smooth' })
   }
 
-  async function handleAddProduct(offer: NewOfferSubmission) {
-    if (!currentUser?.token) {
-      openAuth('login')
-      return
-    }
-
+  function buildOfferFormData(
+    offer: NewOfferSubmission,
+    includePhotoOrder: boolean
+  ): FormData {
     const formData = new FormData()
     formData.append('titre', offer.name)
     formData.append('description', offer.description)
@@ -327,9 +409,65 @@ function App() {
     formData.append('categorie', offer.category)
     formData.append('etat', offer.condition)
 
+    if (includePhotoOrder) {
+      for (const entry of offer.photoOrder) {
+        formData.append('ordrePhotos', entry)
+      }
+    }
+
     for (const file of offer.files) {
       formData.append('images', file)
     }
+
+    return formData
+  }
+
+  function handleStartEditOffer(
+    offer: EditableOffer,
+    returnTo: 'profile' | 'detail' | 'marketplace'
+  ) {
+    if (!currentUser?.token) {
+      openAuth('login')
+      return
+    }
+    setDrawerOpen(false)
+    setUserMenuOpen(false)
+    setSelectedProductId(null)
+    setSelectedSellerMatricule(null)
+    setSellerReturnProductId(null)
+    setStatusBanner('')
+    setEditingOffer(offer)
+    setEditReturnTo(returnTo)
+    setCurrentPage('sell')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function handleCancelSellOrEdit() {
+    if (editingOffer) {
+      const offerId = editingOffer.id
+      const target = editReturnTo
+      setEditingOffer(null)
+      if (target === 'profile') {
+        navigateTo('profile')
+      } else if (target === 'detail') {
+        setCurrentPage('marketplace')
+        setSelectedProductId(offerId)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      } else {
+        navigateTo('marketplace')
+      }
+      return
+    }
+    navigateTo('marketplace')
+  }
+
+  async function handleAddProduct(offer: NewOfferSubmission) {
+    if (!currentUser?.token) {
+      openAuth('login')
+      return
+    }
+
+    const formData = buildOfferFormData(offer, false)
 
     try {
       await apiFormData<number>(
@@ -352,6 +490,80 @@ function App() {
         return
       }
 
+      throw error
+    }
+  }
+
+  async function handleUpdateProduct(offer: NewOfferSubmission) {
+    if (!currentUser?.token || !editingOffer) {
+      openAuth('login')
+      return
+    }
+
+    const offerId = editingOffer.id
+    const target = editReturnTo
+    const formData = buildOfferFormData(offer, true)
+
+    try {
+      await apiFormData<BackendOffre>(
+        `/marketplace/offres/${offerId}`,
+        formData,
+        currentUser.token,
+        'PUT'
+      )
+
+      await chargerOffres()
+      setEditingOffer(null)
+
+      if (target === 'profile') {
+        setCurrentPage('profile')
+      } else if (target === 'detail') {
+        setCurrentPage('marketplace')
+        setSelectedProductId(offerId)
+      } else {
+        setSelectedProductId(null)
+        setCurrentPage('marketplace')
+        setStatusBanner(`Annonce « ${offer.name} » mise à jour avec succès.`)
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        handleSessionExpired()
+        return
+      }
+
+      throw error
+    }
+  }
+
+  async function handleContactOffer(idOffre: number, idAcheteur?: number) {
+    if (!currentUser?.token) {
+      openAuth('login')
+      return
+    }
+    try {
+      const query = idAcheteur !== undefined ? `?acheteur=${idAcheteur}` : ''
+      const conv = await apiRequest<BackendConversation>(
+        `/offres/${idOffre}/conversation${query}`,
+        {
+          method: 'POST',
+          token: currentUser.token,
+        }
+      )
+      setSelectedProductId(null)
+      setSelectedSellerMatricule(null)
+      setSellerReturnProductId(null)
+      setDrawerOpen(false)
+      setUserMenuOpen(false)
+      setActiveConversationId(conv.idConversation)
+      setCurrentPage('messages')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        handleSessionExpired()
+        return
+      }
       throw error
     }
   }
@@ -380,8 +592,8 @@ function App() {
 
       setStatusBanner(
         boughtName
-          ? `Achat confirmé pour « ${boughtName} » !`
-          : 'Achat confirmé !'
+          ? `Achat réservé pour « ${boughtName} » ! Confirmez la remise dans Mon profil lors de la rencontre.`
+          : 'Achat réservé ! Confirmez la remise dans Mon profil lors de la rencontre.'
       )
 
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -395,155 +607,208 @@ function App() {
     }
   }
 
+  const userInitials = currentUser
+    ? `${currentUser.prenom.charAt(0)}${currentUser.nom.charAt(0)}`.toUpperCase()
+    : ''
+
+  const currentSectionLabel =
+    currentPage === 'cours'
+      ? 'Cours & PDF'
+      : currentPage === 'forum'
+        ? 'Forum'
+        : currentPage === 'tutorat'
+          ? 'Tutorat'
+          : currentPage === 'messages'
+            ? 'Messages'
+            : currentPage === 'wallet'
+              ? 'Portefeuille'
+              : currentPage === 'profile'
+                ? 'Mon profil'
+                : currentPage === 'sell'
+                  ? editingOffer
+                    ? 'Modifier annonce'
+                    : 'Vendre'
+                  : ''
+
+  const hasActiveFilters = search.trim() !== '' || category !== 'Toutes'
+
   return (
     <>
-      <header className="navbar">
-        <a
-          className="brand"
-          href="#marketplace"
-          aria-label="Retour à l'accueil StudHub"
-          style={{
-            cursor: 'pointer',
-            textDecoration: 'none',
-            color: 'inherit',
-          }}
-          onClick={(event) => {
-            event.preventDefault()
-            handleGoHome()
-          }}
-        >
-          <div className="brand-icon">
-            <GraduationCap size={28} />
-          </div>
-
-          <h1>
-            Stud<span>Hub</span>
-          </h1>
-        </a>
-
-        <button
-          type="button"
-          className="mobile-menu-toggle"
-          aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
-          aria-expanded={mobileMenuOpen}
-          aria-controls="main-navigation"
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-        >
-          {mobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
-        </button>
-
-        <nav
-          id="main-navigation"
-          aria-label="Navigation principale"
-          className={mobileMenuOpen ? 'mobile-open' : ''}
-        >
-          <a
-            href="#marketplace"
-            className={currentPage === 'marketplace' ? 'active' : ''}
-            onClick={(event) => {
-              event.preventDefault()
-
-              if (
-                !currentUser &&
-                currentPage === 'marketplace' &&
-                !selectedProduct
-              ) {
-                setMobileMenuOpen(false)
-                scrollToMarketplace()
-              } else {
-                navigateTo('marketplace')
-              }
+      <header className="navbar navbar-sticky">
+        <div className="navbar-left">
+          <button
+            type="button"
+            className={`drawer-toggle ${currentUser ? 'always-visible' : ''}`}
+            aria-label={drawerOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+            aria-expanded={drawerOpen}
+            aria-controls="side-drawer"
+            onClick={() => {
+              setUserMenuOpen(false)
+              setDrawerOpen((prev) => !prev)
             }}
           >
-            <Store size={18} /> Marketplace
+            {drawerOpen ? <X size={24} /> : <Menu size={24} />}
+          </button>
+
+          <a
+            className="brand"
+            href="#marketplace"
+            aria-label="Retour à l'accueil StudHub"
+            onClick={(event) => {
+              event.preventDefault()
+              handleGoHome()
+            }}
+          >
+            <div className="brand-icon">
+              <GraduationCap size={26} />
+            </div>
+
+            <h1>
+              Stud<span>Hub</span>
+            </h1>
           </a>
 
+          {currentUser && currentSectionLabel && (
+            <span className="navbar-section-pill">{currentSectionLabel}</span>
+          )}
+        </div>
+
+        <div className="navbar-right">
           {currentUser ? (
             <>
-              <a
-                href="#cours"
-                className={currentPage === 'cours' ? 'active' : ''}
-                onClick={(event) => {
-                  event.preventDefault()
-                  navigateTo('cours')
-                }}
+              <button
+                type="button"
+                className={`navbar-sell-btn ${currentPage === 'sell' ? 'active' : ''}`}
+                onClick={() => navigateTo('sell')}
               >
-                <FileText size={18} /> Cours
-              </a>
+                <PlusCircle size={18} />
+                <span>Vendre</span>
+              </button>
 
-              <a
-                href="#forum"
-                className={currentPage === 'forum' ? 'active' : ''}
-                onClick={(event) => {
-                  event.preventDefault()
-                  navigateTo('forum')
-                }}
+              <button
+                type="button"
+                className={`navbar-messages-btn ${currentPage === 'messages' ? 'active' : ''}`}
+                aria-label="Ouvrir mes messages"
+                onClick={() => navigateTo('messages')}
               >
-                <MessageSquare size={18} /> Forum
-              </a>
-
-              <a
-                href="#tutorat"
-                className={currentPage === 'tutorat' ? 'active' : ''}
-                onClick={(event) => {
-                  event.preventDefault()
-                  navigateTo('tutorat')
-                }}
-              >
-                <CalendarClock size={18} /> Tutorat
-              </a>
-
-              <a
-                href="#vendre"
-                className={`sell-nav-button ${currentPage === 'sell' ? 'active' : ''}`}
-                onClick={(event) => {
-                  event.preventDefault()
-                  navigateTo('sell')
-                }}
-              >
-                <PlusCircle size={18} /> Vendre
-              </a>
-
-              <a
-                href="#tokens"
-                className={currentPage === 'wallet' ? 'active' : ''}
-                onClick={(event) => {
-                  event.preventDefault()
-                  navigateTo('wallet')
-                }}
-              >
-                <WalletIcon size={18} /> Mes tokens
-
-                {userBalance !== null && (
-                  <span className="balance-badge">
-                    {userBalance} STK
-                  </span>
+                <MessageCircle size={19} />
+                {unreadMessages > 0 && (
+                  <span className="navbar-unread-dot">{unreadMessages}</span>
                 )}
-              </a>
+              </button>
 
-              <a
-                href="#profil"
-                className={currentPage === 'profile' ? 'active' : ''}
-                onClick={(event) => {
-                  event.preventDefault()
-                  navigateTo('profile')
-                }}
-              >
-                <User size={18} /> Profil
-              </a>
+              <NotificationBell
+                currentUser={currentUser}
+                onNavigate={(page) => navigateTo(page)}
+                onUnauthorized={handleSessionExpired}
+              />
 
-              <a
-                href="#deconnexion"
-                onClick={(event) => {
-                  event.preventDefault()
-                  handleLogout()
-                }}
-              >
-                <LogOut size={18} /> {currentUser.prenom}
-              </a>
+              <div className="navbar-wallet-group">
+                <button
+                  type="button"
+                  className={`navbar-wallet-pill ${currentPage === 'wallet' ? 'active' : ''}`}
+                  aria-label="Ouvrir mon portefeuille"
+                  onClick={() => navigateTo('wallet')}
+                >
+                  <WalletIcon size={17} />
+                  <span>
+                    {balanceHidden
+                      ? '•••• STK'
+                      : userBalance !== null
+                        ? `${userBalance} STK`
+                        : '…'}
+                  </span>
+                </button>
+
+                <BalanceToggleButton
+                  hidden={balanceHidden}
+                  isLoggedIn={true}
+                  onToggle={toggleBalanceHidden}
+                />
+              </div>
+
+              <div className="user-menu-wrapper" ref={userMenuRef}>
+                <button
+                  type="button"
+                  className="user-avatar-trigger"
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setUserMenuOpen((prev) => !prev)}
+                >
+                  <span className="user-avatar-circle">{userInitials}</span>
+                  <span className="user-avatar-name">{currentUser.prenom}</span>
+                  <ChevronDown
+                    size={16}
+                    className={userMenuOpen ? 'chevron-rotated' : ''}
+                  />
+                </button>
+
+                {userMenuOpen && (
+                  <div className="user-dropdown" role="menu">
+                    <div className="user-dropdown-header">
+                      <strong>
+                        {currentUser.prenom} {currentUser.nom}
+                      </strong>
+                      <small>Matricule #{currentUser.matricule}</small>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => navigateTo('profile')}
+                    >
+                      <User size={16} />
+                      Mon profil
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => navigateTo('wallet')}
+                    >
+                      <WalletIcon size={16} />
+                      Mon portefeuille
+                    </button>
+
+                    <div className="user-dropdown-divider" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="user-dropdown-logout"
+                      onClick={handleLogout}
+                    >
+                      <LogOut size={16} />
+                      Se déconnecter
+                    </button>
+                  </div>
+                )}
+              </div>
             </>
           ) : (
-            <>
+            <div className="guest-navbar-actions">
+              <BalanceToggleButton
+                hidden={balanceHidden}
+                isLoggedIn={false}
+                onToggle={toggleBalanceHidden}
+              />
+
+              <nav className="guest-nav-inline" aria-label="Navigation principale">
+              <a
+                href="#marketplace"
+                className={currentPage === 'marketplace' ? 'active' : ''}
+                onClick={(event) => {
+                  event.preventDefault()
+                  if (currentPage === 'marketplace' && !selectedProduct) {
+                    scrollToMarketplace()
+                  } else {
+                    navigateTo('marketplace')
+                  }
+                }}
+              >
+                <Store size={18} /> Marketplace
+              </a>
+
               <a
                 href="#connexion"
                 className="guest-login-nav"
@@ -565,32 +830,225 @@ function App() {
               >
                 <User size={18} /> Inscription
               </a>
+            </nav>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {drawerOpen && (
+        <div
+          className="drawer-backdrop"
+          onClick={() => setDrawerOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        id="side-drawer"
+        className={`side-drawer ${drawerOpen ? 'open' : ''}`}
+        aria-label="Menu de navigation"
+        aria-hidden={!drawerOpen}
+      >
+        <div className="drawer-header">
+          <div className="drawer-brand">
+            <div className="brand-icon">
+              <GraduationCap size={22} />
+            </div>
+            <strong>
+              Stud<span>Hub</span>
+            </strong>
+          </div>
+
+          <button
+            type="button"
+            className="drawer-close"
+            aria-label="Fermer le menu"
+            onClick={() => setDrawerOpen(false)}
+          >
+            <X size={22} />
+          </button>
+        </div>
+
+        <nav className="drawer-nav">
+          <span className="drawer-section-title">Espaces</span>
+
+          <button
+            type="button"
+            className={`drawer-item ${currentPage === 'marketplace' ? 'active' : ''}`}
+            onClick={() => navigateTo('marketplace')}
+          >
+            <Store size={19} />
+            <span>Marketplace</span>
+          </button>
+
+          {currentUser && (
+            <>
+              <button
+                type="button"
+                className={`drawer-item ${currentPage === 'cours' ? 'active' : ''}`}
+                onClick={() => navigateTo('cours')}
+              >
+                <FileText size={19} />
+                <span>Cours & PDF</span>
+              </button>
+
+              <button
+                type="button"
+                className={`drawer-item ${currentPage === 'forum' ? 'active' : ''}`}
+                onClick={() => navigateTo('forum')}
+              >
+                <MessageSquare size={19} />
+                <span>Forum d'entraide</span>
+              </button>
+
+              <button
+                type="button"
+                className={`drawer-item ${currentPage === 'tutorat' ? 'active' : ''}`}
+                onClick={() => navigateTo('tutorat')}
+              >
+                <CalendarClock size={19} />
+                <span>Tutorat</span>
+              </button>
+
+              <span className="drawer-section-title">Mon espace</span>
+
+              <button
+                type="button"
+                className={`drawer-item ${currentPage === 'sell' ? 'active' : ''}`}
+                onClick={() => navigateTo('sell')}
+              >
+                <PlusCircle size={19} />
+                <span>Vendre un article</span>
+              </button>
+
+              <button
+                type="button"
+                className={`drawer-item ${currentPage === 'messages' ? 'active' : ''}`}
+                onClick={() => navigateTo('messages')}
+              >
+                <MessageCircle size={19} />
+                <span>Messages</span>
+                {unreadMessages > 0 && (
+                  <span className="drawer-badge">{unreadMessages}</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className={`drawer-item ${currentPage === 'wallet' ? 'active' : ''}`}
+                onClick={() => navigateTo('wallet')}
+              >
+                <WalletIcon size={19} />
+                <span>Mes STK</span>
+                {userBalance !== null && (
+                  <span className="drawer-badge">
+                    {balanceHidden ? '•••• STK' : `${userBalance} STK`}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className={`drawer-item ${currentPage === 'profile' ? 'active' : ''}`}
+                onClick={() => navigateTo('profile')}
+              >
+                <User size={19} />
+                <span>Mon profil</span>
+              </button>
             </>
           )}
         </nav>
-      </header>
+
+        <div className="drawer-footer">
+          {currentUser ? (
+            <button
+              type="button"
+              className="drawer-logout-btn"
+              onClick={handleLogout}
+            >
+              <LogOut size={18} />
+              <span>Se déconnecter ({currentUser.prenom})</span>
+            </button>
+          ) : (
+            <div className="drawer-guest-actions">
+              <button
+                type="button"
+                className="guest-primary-button"
+                onClick={() => openAuth('register')}
+              >
+                Créer un compte
+              </button>
+              <button
+                type="button"
+                className="guest-secondary-button"
+                onClick={() => openAuth('login')}
+              >
+                Se connecter
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
 
       <main>
-        {currentPage === 'marketplace' && !selectedProduct && (
+        {currentPage === 'marketplace' &&
+          !selectedProduct &&
+          selectedSellerMatricule === null && (
           currentUser ? (
-            <section className="welcome">
-              <h2>Bienvenue sur StudHub</h2>
+            <section className="welcome welcome-hub">
+              <div className="welcome-inner">
+                <div className="welcome-copy">
+                  <span className="welcome-eyebrow">
+                    <GraduationCap size={16} />
+                    Espace étudiant ECAM
+                  </span>
+                  <h2>Bonjour {currentUser.prenom}</h2>
+                  <p>
+                    Achetez et vendez sur la marketplace, échangez vos fiches
+                    de cours ou réservez une séance de tutorat avec vos
+                    STK.
+                  </p>
+                </div>
 
-              <p>
-                La marketplace des étudiants ECAM. Achète et vends des
-                articles grâce à notre système de tokens.
-              </p>
+                <div className="welcome-shortcuts">
+                  <button
+                    type="button"
+                    className="welcome-shortcut primary"
+                    onClick={() => navigateTo('sell')}
+                  >
+                    <PlusCircle size={19} />
+                    <span>Vendre un article</span>
+                  </button>
 
-              <a
-                className="welcome-button"
-                href="#marketplace"
-                onClick={(event) => {
-                  event.preventDefault()
-                  scrollToMarketplace()
-                }}
-              >
-                Découvrir les annonces
-              </a>
+                  <button
+                    type="button"
+                    className="welcome-shortcut"
+                    onClick={() => navigateTo('cours')}
+                  >
+                    <FileText size={19} />
+                    <span>Cours & PDF</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="welcome-shortcut"
+                    onClick={() => navigateTo('forum')}
+                  >
+                    <MessageSquare size={19} />
+                    <span>Forum (+5 STK)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="welcome-shortcut"
+                    onClick={() => navigateTo('tutorat')}
+                  >
+                    <CalendarClock size={19} />
+                    <span>Tutorat</span>
+                  </button>
+                </div>
+              </div>
             </section>
           ) : (
             <>
@@ -732,10 +1190,10 @@ function App() {
                 </div>
 
                 <div className="guest-token-content">
-                  <h2>Une économie basée sur les tokens</h2>
+                  <h2>Une économie basée sur les STK</h2>
 
                   <p>
-                    Gagnez des StudTokens en vendant vos articles,
+                    Gagnez des STK en vendant vos articles,
                     en partageant vos connaissances ou en proposant
                     des séances de tutorat. Utilisez-les ensuite
                     au sein de la communauté.
@@ -756,8 +1214,10 @@ function App() {
 
         {currentPage === 'sell' ? (
           <SellForm
-            onSubmit={handleAddProduct}
-            onCancel={() => navigateTo('marketplace')}
+            key={editingOffer ? `edit-${editingOffer.id}` : 'create'}
+            initialOffer={editingOffer}
+            onSubmit={editingOffer ? handleUpdateProduct : handleAddProduct}
+            onCancel={handleCancelSellOrEdit}
           />
         ) : currentPage === 'cours' ? (
           <Cours
@@ -781,15 +1241,27 @@ function App() {
             onUnauthorized={handleSessionExpired}
             onBalanceChanged={() => chargerSolde(currentUser?.token)}
           />
+        ) : currentPage === 'messages' ? (
+          <Messages
+            currentUser={currentUser}
+            initialConversationId={activeConversationId}
+            onRequireAuth={() => openAuth('login')}
+            onUnauthorized={handleSessionExpired}
+            onUnreadCountChange={setUnreadMessages}
+            onViewProduct={handleViewProduct}
+          />
         ) : currentPage === 'wallet' ? (
           <Wallet
             currentUser={currentUser}
+            balanceHidden={balanceHidden}
+            onToggleBalanceHidden={toggleBalanceHidden}
             onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
           />
         ) : currentPage === 'profile' ? (
           <Profile
             currentUser={currentUser}
+            balanceHidden={balanceHidden}
             onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
             onLogout={handleLogout}
@@ -797,6 +1269,21 @@ function App() {
               chargerOffres()
               chargerSolde(currentUser?.token)
             }}
+            onContactOffer={handleContactOffer}
+            onEditOffer={(offre) =>
+              handleStartEditOffer(
+                {
+                  id: offre.idOffre,
+                  name: offre.titre,
+                  price: Number(offre.prix),
+                  category: offre.categorie || 'Accessoires',
+                  condition: offre.etat || 'Bon état',
+                  description: offre.description ?? '',
+                  images: offre.images ?? [],
+                },
+                'profile'
+              )
+            }
           />
         ) : currentPage === 'auth' ? (
           <Auth
@@ -814,6 +1301,28 @@ function App() {
               navigateTo('marketplace')
             }}
           />
+        ) : selectedSellerMatricule !== null ? (
+          <SellerProfile
+            sellerMatricule={selectedSellerMatricule}
+            currentUser={currentUser}
+            mapOffre={mapOffreToProduct}
+            backLabel={
+              sellerReturnProductId !== null
+                ? "Retour à l'annonce"
+                : 'Retour aux annonces'
+            }
+            onBack={() => {
+              const returnId = sellerReturnProductId
+              setSelectedSellerMatricule(null)
+              setSellerReturnProductId(null)
+              setSelectedProductId(returnId)
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+            onViewProduct={handleViewProduct}
+            onOpenMyProfile={() => navigateTo('profile')}
+            onRequireAuth={() => openAuth('login')}
+            onUnauthorized={handleSessionExpired}
+          />
         ) : selectedProduct ? (
           <ProductDetail
             product={selectedProduct}
@@ -823,7 +1332,23 @@ function App() {
               setCurrentPage('marketplace')
             }}
             onBuy={handleBuyProduct}
+            onContact={handleContactOffer}
             onRequireAuth={() => openAuth('login')}
+            onViewSeller={handleViewSeller}
+            onEdit={(product) =>
+              handleStartEditOffer(
+                {
+                  id: product.id,
+                  name: product.name,
+                  price: product.price,
+                  category: product.category,
+                  condition: product.condition,
+                  description: product.description,
+                  images: product.rawImages ?? [],
+                },
+                'detail'
+              )
+            }
           />
         ) : (
           <section className="marketplace" id="marketplace">
@@ -849,47 +1374,22 @@ function App() {
             )}
 
             <div className="marketplace-filters">
-              <div className="search-bar">
-                <Search size={22} />
+              <div className="marketplace-top-row">
+                <div className="search-bar">
+                  <Search size={20} />
 
-                <input
-                  type="search"
-                  aria-label="Rechercher un article"
-                  placeholder="Rechercher un article..."
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              </div>
-
-              <div className="category-buttons">
-                {[
-                  { name: 'Toutes', icon: LayoutGrid },
-                  { name: 'Électronique', icon: Laptop },
-                  { name: 'Livres', icon: BookOpen },
-                  { name: 'Accessoires', icon: Backpack },
-                  { name: 'Maison', icon: House },
-                ].map(({ name, icon: Icon }) => (
-                  <button
-                    key={name}
-                    type="button"
-                    className={`category-button ${category === name ? 'selected' : ''}`}
-                    onClick={() => setCategory(name)}
-                    aria-pressed={category === name}
-                  >
-                    <Icon size={20} />
-                    {name}
-                  </button>
-                ))}
-              </div>
-
-              <div className="results-toolbar">
-                <p className="results-count">
-                  {filteredProducts.length} annonce
-                  {filteredProducts.length > 1 ? 's' : ''}
-                </p>
+                  <input
+                    type="search"
+                    aria-label="Rechercher un article"
+                    placeholder="Rechercher une calculatrice, un syllabus, un casque..."
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                </div>
 
                 <select
                   aria-label="Trier les annonces"
+                  className="marketplace-sort-select"
                   value={sort}
                   onChange={(event) => setSort(event.target.value)}
                 >
@@ -898,12 +1398,53 @@ function App() {
                   <option value="price-desc">Prix décroissant</option>
                 </select>
               </div>
+
+              <div className="marketplace-bottom-row">
+                <div className="category-buttons">
+                  {[
+                    { name: 'Toutes', icon: LayoutGrid },
+                    { name: 'Électronique', icon: Laptop },
+                    { name: 'Livres', icon: BookOpen },
+                    { name: 'Accessoires', icon: Backpack },
+                    { name: 'Maison', icon: House },
+                  ].map(({ name, icon: Icon }) => (
+                    <button
+                      key={name}
+                      type="button"
+                      className={`category-button ${category === name ? 'selected' : ''}`}
+                      onClick={() => setCategory(name)}
+                      aria-pressed={category === name}
+                    >
+                      <Icon size={18} />
+                      {name}
+                    </button>
+                  ))}
+                </div>
+
+                <p className="results-count">
+                  {filteredProducts.length} annonce
+                  {filteredProducts.length > 1 ? 's' : ''}
+                </p>
+              </div>
             </div>
 
             {loadingProducts ? (
-              <p className="no-results">
-                Chargement des annonces...
-              </p>
+              <div
+                className="products-grid"
+                aria-busy="true"
+                aria-label="Chargement des annonces"
+              >
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <div className="product-skeleton" key={idx}>
+                    <div className="skeleton-image" />
+                    <div className="skeleton-body">
+                      <div className="skeleton-line short" />
+                      <div className="skeleton-line" />
+                      <div className="skeleton-line medium" />
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : filteredProducts.length > 0 ? (
               <div className="products-grid">
                 {filteredProducts.map((product) => (
@@ -913,18 +1454,87 @@ function App() {
                     name={product.name}
                     price={product.price}
                     images={product.images}
+                    category={product.category}
+                    condition={product.condition}
+                    seller={product.seller}
+                    sellerRating={product.sellerRating}
+                    sellerReviewCount={product.sellerReviewCount}
                     onView={handleViewProduct}
                   />
                 ))}
               </div>
             ) : (
-              <p className="no-results">
-                Aucun article ne correspond à votre recherche.
-              </p>
+              <div className="empty-marketplace">
+                <p className="no-results">
+                  Aucun article ne correspond à votre recherche.
+                </p>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    className="secondary-action-btn"
+                    onClick={() => {
+                      setSearch('')
+                      setCategory('Toutes')
+                    }}
+                  >
+                    <RotateCcw size={16} />
+                    Réinitialiser les filtres
+                  </button>
+                )}
+              </div>
             )}
           </section>
         )}
       </main>
+
+      <footer className="site-footer">
+        <div className="site-footer-inner">
+          <div className="site-footer-brand">
+            <div className="brand-icon footer-brand-icon">
+              <GraduationCap size={20} />
+            </div>
+            <div>
+              <strong>
+                Stud<span>Hub</span>
+              </strong>
+              <p>La plateforme d'entraide et d'échange des étudiants ECAM.</p>
+            </div>
+          </div>
+
+          <div className="site-footer-links">
+            <button
+              type="button"
+              onClick={() => navigateTo('marketplace')}
+            >
+              Marketplace
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                currentUser ? navigateTo('cours') : openAuth('login')
+              }
+            >
+              Cours
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                currentUser ? navigateTo('forum') : openAuth('login')
+              }
+            >
+              Forum
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                currentUser ? navigateTo('tutorat') : openAuth('login')
+              }
+            >
+              Tutorat
+            </button>
+          </div>
+        </div>
+      </footer>
     </>
   )
 }

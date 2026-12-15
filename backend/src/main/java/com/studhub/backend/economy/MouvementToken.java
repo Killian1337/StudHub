@@ -9,5 +9,9 @@ public record MouvementToken(
     LocalDateTime dateMouvement,
     String statut,
     Integer idPortefeuilleEmetteur,
-    Integer idPortefeuilleDestinataire
+    Integer idPortefeuilleDestinataire,
+    String emetteurNom,
+    String destinataireNom,
+    String detail,
+    String categorie
 ) {}

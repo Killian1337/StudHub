@@ -2,17 +2,36 @@ import {
   ImagePlus,
   Coins,
   Send,
+  Save,
   X,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { resolveOffreImageUrl } from '../api/client'
 
 const MIN_IMAGES = 1
 const MAX_IMAGES = 5
 const MAX_FILE_SIZE = 5 * 1024 * 1024
 const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const DEFAULT_CATEGORIES = ['Électronique', 'Livres', 'Accessoires', 'Maison']
+const DEFAULT_CONDITIONS = [
+  'Comme neuf',
+  'Très bon état',
+  'Bon état',
+  'État correct',
+]
+
+export type EditableOffer = {
+  id: number
+  name: string
+  price: number
+  category: string
+  condition: string
+  description: string
+  images: string[]
+}
 
 export type NewOfferSubmission = {
   name: string
@@ -21,27 +40,56 @@ export type NewOfferSubmission = {
   condition: string
   description: string
   files: File[]
+  photoOrder: string[]
 }
 
-type PhotoItem = {
-  id: string
-  file: File
-  previewUrl: string
-}
+type PhotoItem =
+  | {
+      id: string
+      kind: 'existing'
+      existingName: string
+      previewUrl: string
+    }
+  | {
+      id: string
+      kind: 'new'
+      file: File
+      previewUrl: string
+    }
 
 type SellFormProps = {
+  initialOffer?: EditableOffer | null
   onSubmit: (offer: NewOfferSubmission) => Promise<void>
   onCancel: () => void
 }
 
-function SellForm({ onSubmit, onCancel }: SellFormProps) {
-  const [name, setName] = useState('')
-  const [price, setPrice] = useState('')
-  const [category, setCategory] = useState('Électronique')
-  const [condition, setCondition] = useState('Bon état')
-  const [description, setDescription] = useState('')
+function SellForm({ initialOffer, onSubmit, onCancel }: SellFormProps) {
+  const isEditing = Boolean(initialOffer)
+  const minImages =
+    isEditing && (initialOffer?.images.length ?? 0) === 0 ? 0 : MIN_IMAGES
+
+  const [name, setName] = useState(initialOffer?.name ?? '')
+  const [price, setPrice] = useState(
+    initialOffer ? String(initialOffer.price) : ''
+  )
+  const [category, setCategory] = useState(
+    initialOffer?.category || 'Électronique'
+  )
+  const [condition, setCondition] = useState(
+    initialOffer?.condition || 'Bon état'
+  )
+  const [description, setDescription] = useState(
+    initialOffer?.description ?? ''
+  )
   const [error, setError] = useState('')
-  const [photos, setPhotos] = useState<PhotoItem[]>([])
+  const [photos, setPhotos] = useState<PhotoItem[]>(() =>
+    (initialOffer?.images ?? []).map((img, idx) => ({
+      id: `existing-${idx}-${img}`,
+      kind: 'existing' as const,
+      existingName: img,
+      previewUrl: resolveOffreImageUrl(img),
+    }))
+  )
   const [submitting, setSubmitting] = useState(false)
   const photosRef = useRef<PhotoItem[]>([])
 
@@ -50,10 +98,20 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
   useEffect(() => {
     return () => {
       for (const photo of photosRef.current) {
-        URL.revokeObjectURL(photo.previewUrl)
+        if (photo.kind === 'new') {
+          URL.revokeObjectURL(photo.previewUrl)
+        }
       }
     }
   }, [])
+
+  const categoryOptions = DEFAULT_CATEGORIES.includes(category)
+    ? DEFAULT_CATEGORIES
+    : [category, ...DEFAULT_CATEGORIES]
+
+  const conditionOptions = DEFAULT_CONDITIONS.includes(condition)
+    ? DEFAULT_CONDITIONS
+    : [condition, ...DEFAULT_CONDITIONS]
 
   function handleImagesUpload(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return
@@ -85,6 +143,7 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
 
       nextPhotos.push({
         id: `${file.name}-${file.size}-${crypto.randomUUID()}`,
+        kind: 'new',
         file,
         previewUrl: URL.createObjectURL(file),
       })
@@ -99,7 +158,7 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
   function handleRemovePhoto(id: string) {
     setPhotos((prev) => {
       const target = prev.find((p) => p.id === id)
-      if (target) {
+      if (target && target.kind === 'new') {
         URL.revokeObjectURL(target.previewUrl)
       }
       return prev.filter((p) => p.id !== id)
@@ -124,9 +183,9 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
 
     const numericPrice = Number(price)
 
-    if (photos.length < MIN_IMAGES || photos.length > MAX_IMAGES) {
+    if (photos.length < minImages || photos.length > MAX_IMAGES) {
       setError(
-        `Veuillez ajouter entre ${MIN_IMAGES} et ${MAX_IMAGES} photos de l'article.`
+        `Veuillez ajouter entre ${minImages} et ${MAX_IMAGES} photos de l'article.`
       )
       return
     }
@@ -141,6 +200,17 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
       return
     }
 
+    const files: File[] = []
+    const photoOrder: string[] = []
+    for (const photo of photos) {
+      if (photo.kind === 'existing') {
+        photoOrder.push(`existing:${photo.existingName}`)
+      } else {
+        photoOrder.push(`new:${files.length}`)
+        files.push(photo.file)
+      }
+    }
+
     setSubmitting(true)
     try {
       await onSubmit({
@@ -149,13 +219,16 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
         category,
         condition,
         description: description.trim(),
-        files: photos.map((p) => p.file),
+        files,
+        photoOrder,
       })
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Impossible de publier l'annonce."
+          : isEditing
+            ? "Impossible de modifier l'annonce."
+            : "Impossible de publier l'annonce."
       )
     } finally {
       setSubmitting(false)
@@ -164,22 +237,33 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
 
   return (
     <section className="sell-page">
-      <h2>Vendre un article</h2>
-      <p>Publiez une annonce sur StudHub.</p>
+      <h2>{isEditing ? "Modifier l'annonce" : 'Vendre un article'}</h2>
+      <p>
+        {isEditing
+          ? 'Mettez à jour les informations et les photos de votre annonce.'
+          : 'Publiez une annonce sur StudHub.'}
+      </p>
 
       <form className="sell-form" onSubmit={handleSubmit}>
         <div className="upload-header">
           <label>
-            Photos de l'article * ({photos.length} / {MAX_IMAGES})
+            Photos de l'article {minImages > 0 ? '*' : ''} ({photos.length} /{' '}
+            {MAX_IMAGES})
           </label>
-          <small>Minimum 1 photo, maximum 5 — la 1re sera la photo principale</small>
+          <small>
+            {minImages > 0
+              ? 'Minimum 1 photo, maximum 5 — la 1re sera la photo principale'
+              : "Jusqu'à 5 photos — la 1re sera la photo principale"}
+          </small>
         </div>
 
         {photos.length === 0 ? (
           <div className="upload-zone">
             <label className="upload-label">
               <ImagePlus size={42} />
-              <strong>Ajouter des photos (1 à 5)</strong>
+              <strong>
+                Ajouter des photos ({minImages > 0 ? '1 à 5' : "jusqu'à 5"})
+              </strong>
               <small>JPG, PNG, WEBP — Maximum 5 Mo par photo</small>
 
               <input
@@ -268,7 +352,7 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
 
         <label htmlFor="sell-price" className="sell-price-label">
           <Coins size={20} />
-          Prix en tokens *
+          Prix en STK *
         </label>
         <input
           id="sell-price"
@@ -286,10 +370,11 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
           value={category}
           onChange={(event) => setCategory(event.target.value)}
         >
-          <option value="Électronique">Électronique</option>
-          <option value="Livres">Livres</option>
-          <option value="Accessoires">Accessoires</option>
-          <option value="Maison">Maison</option>
+          {categoryOptions.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
         </select>
 
         <label htmlFor="sell-condition">État</label>
@@ -298,10 +383,11 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
           value={condition}
           onChange={(event) => setCondition(event.target.value)}
         >
-          <option value="Comme neuf">Comme neuf</option>
-          <option value="Très bon état">Très bon état</option>
-          <option value="Bon état">Bon état</option>
-          <option value="État correct">État correct</option>
+          {conditionOptions.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
         </select>
 
         <label htmlFor="sell-description">Description *</label>
@@ -331,8 +417,14 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
             className="submit-button"
             disabled={submitting}
           >
-            <Send size={18} />
-            {submitting ? 'Publication...' : "Publier l'annonce"}
+            {isEditing ? <Save size={18} /> : <Send size={18} />}
+            {submitting
+              ? isEditing
+                ? 'Enregistrement...'
+                : 'Publication...'
+              : isEditing
+                ? 'Enregistrer les modifications'
+                : "Publier l'annonce"}
           </button>
         </div>
       </form>

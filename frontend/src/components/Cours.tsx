@@ -281,7 +281,7 @@ function Cours({
 
     if (cours.prix > 0) {
       const confirmed = window.confirm(
-        `Voulez-vous acheter « ${cours.titre} » pour ${cours.prix} tokens ?`
+        `Voulez-vous acheter « ${cours.titre} » pour ${cours.prix} STK ?`
       )
 
       if (!confirmed) return
@@ -495,7 +495,7 @@ function Cours({
 
           <p>
             Partagez vos synthèses PDF : à 3 votes positifs,
-            l'auteur reçoit +10 tokens de récompense.
+            l'auteur reçoit +10 STK de récompense.
           </p>
         </div>
 
@@ -564,7 +564,7 @@ function Cours({
 
             <div>
               <label htmlFor="cours-prix">
-                Prix (tokens, 0 = gratuit) *
+                Prix (STK, 0 = gratuit) *
               </label>
 
               <input
@@ -803,7 +803,7 @@ function Cours({
 
                     {c.prix === 0
                       ? 'Gratuit'
-                      : `${c.prix} tokens`}
+                      : `${c.prix} STK`}
                   </span>
 
                   <span>{c.nomOriginal}</span>
