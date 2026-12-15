@@ -52,6 +52,7 @@ import SellerProfile from './components/SellerProfile'
 import TutorProfile from './components/TutorProfile'
 import BalanceToggleButton from './components/BalanceToggleButton'
 import NotificationBell from './components/NotificationBell'
+import { useUiFeedback } from './context/UiFeedbackContext'
 import './App.css'
 
 function mapOffreToProduct(offre: BackendOffre): Product {
@@ -81,11 +82,14 @@ function mapOffreToProduct(offre: BackendOffre): Product {
 }
 
 function App() {
+  const { showToast } = useUiFeedback()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef<HTMLDivElement | null>(null)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('Toutes')
+  const [conditionFilter, setConditionFilter] = useState('Tous')
+  const [maxPriceFilter, setMaxPriceFilter] = useState('')
   const [sort, setSort] = useState('recent')
   const [selectedProductId, setSelectedProductId] = useState<number | null>(
     null
@@ -249,6 +253,8 @@ function App() {
   function handleGoHome() {
     setSearch('')
     setCategory('Toutes')
+    setConditionFilter('Tous')
+    setMaxPriceFilter('')
     setSort('recent')
     setStatusBanner('')
     navigateTo('marketplace')
@@ -336,6 +342,10 @@ function App() {
     (product) => product.id === selectedProductId
   )
 
+  const parsedMaxPrice = maxPriceFilter.trim()
+    ? Number(maxPriceFilter.trim())
+    : null
+
   const filteredProducts = allProducts
     .filter((product) => {
       const matchesSearch = product.name
@@ -345,7 +355,21 @@ function App() {
       const matchesCategory =
         category === 'Toutes' || product.category === category
 
-      return matchesSearch && matchesCategory
+      const matchesCondition =
+        conditionFilter === 'Tous' || product.condition === conditionFilter
+
+      const matchesMaxPrice =
+        parsedMaxPrice === null ||
+        !Number.isFinite(parsedMaxPrice) ||
+        parsedMaxPrice <= 0 ||
+        product.price <= parsedMaxPrice
+
+      return (
+        matchesSearch &&
+        matchesCategory &&
+        matchesCondition &&
+        matchesMaxPrice
+      )
     })
     .sort((a, b) => {
       if (sort === 'price-asc') {
@@ -532,8 +556,12 @@ function App() {
       setCurrentPage('marketplace')
       setSearch('')
       setCategory('Toutes')
+      setConditionFilter('Tous')
+      setMaxPriceFilter('')
       setSort('recent')
-      setStatusBanner(`Annonce « ${offer.name} » publiée avec succès.`)
+      const msg = `Annonce « ${offer.name} » publiée avec succès.`
+      setStatusBanner(msg)
+      showToast(msg, 'success')
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         handleSessionExpired()
@@ -564,6 +592,8 @@ function App() {
 
       await chargerOffres()
       setEditingOffer(null)
+      const updateMsg = `Annonce « ${offer.name} » mise à jour avec succès.`
+      showToast(updateMsg, 'success')
 
       if (target === 'profile') {
         setCurrentPage('profile')
@@ -573,7 +603,7 @@ function App() {
       } else {
         setSelectedProductId(null)
         setCurrentPage('marketplace')
-        setStatusBanner(`Annonce « ${offer.name} » mise à jour avec succès.`)
+        setStatusBanner(updateMsg)
       }
 
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -640,11 +670,11 @@ function App() {
       setSelectedProductId(null)
       setCurrentPage('marketplace')
 
-      setStatusBanner(
-        boughtName
-          ? `Achat réservé pour « ${boughtName} » ! Confirmez la remise dans Mon profil lors de la rencontre.`
-          : 'Achat réservé ! Confirmez la remise dans Mon profil lors de la rencontre.'
-      )
+      const buyMsg = boughtName
+        ? `Achat réservé pour « ${boughtName} » ! Confirmez la remise dans Mon profil lors de la rencontre.`
+        : 'Achat réservé ! Confirmez la remise dans Mon profil lors de la rencontre.'
+      setStatusBanner(buyMsg)
+      showToast(buyMsg, 'success')
 
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (error) {
@@ -682,7 +712,11 @@ function App() {
                     : 'Vendre'
                   : ''
 
-  const hasActiveFilters = search.trim() !== '' || category !== 'Toutes'
+  const hasActiveFilters =
+    search.trim() !== '' ||
+    category !== 'Toutes' ||
+    conditionFilter !== 'Tous' ||
+    maxPriceFilter.trim() !== ''
 
   return (
     <>
@@ -1308,6 +1342,8 @@ function App() {
           <TutorProfile
             tutorMatricule={selectedTutorMatricule}
             currentUser={currentUser}
+            userBalance={userBalance}
+            balanceHidden={balanceHidden}
             backLabel={
               tutorReturnPage === 'profile'
                 ? 'Retour à mon profil'
@@ -1327,6 +1363,8 @@ function App() {
         ) : currentPage === 'tutorat' ? (
           <Tutorat
             currentUser={currentUser}
+            userBalance={userBalance}
+            balanceHidden={balanceHidden}
             onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
             onBalanceChanged={() => chargerSolde(currentUser?.token)}
@@ -1419,6 +1457,8 @@ function App() {
           <ProductDetail
             product={selectedProduct}
             currentUser={currentUser}
+            userBalance={userBalance}
+            balanceHidden={balanceHidden}
             onBack={() => {
               setSelectedProductId(null)
               setCurrentPage('marketplace')
@@ -1480,6 +1520,30 @@ function App() {
                 </div>
 
                 <select
+                  aria-label="Filtrer par état"
+                  className="marketplace-sort-select"
+                  value={conditionFilter}
+                  onChange={(event) => setConditionFilter(event.target.value)}
+                >
+                  <option value="Tous">Tous les états</option>
+                  <option value="Comme neuf">Comme neuf</option>
+                  <option value="Très bon état">Très bon état</option>
+                  <option value="Bon état">Bon état</option>
+                  <option value="État correct">État correct</option>
+                </select>
+
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  aria-label="Budget maximum en STK"
+                  placeholder="Max STK"
+                  className="marketplace-price-input"
+                  value={maxPriceFilter}
+                  onChange={(event) => setMaxPriceFilter(event.target.value)}
+                />
+
+                <select
                   aria-label="Trier les annonces"
                   className="marketplace-sort-select"
                   value={sort}
@@ -1513,10 +1577,27 @@ function App() {
                   ))}
                 </div>
 
-                <p className="results-count">
-                  {filteredProducts.length} annonce
-                  {filteredProducts.length > 1 ? 's' : ''}
-                </p>
+                <div className="marketplace-results-actions">
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      className="marketplace-reset-link"
+                      onClick={() => {
+                        setSearch('')
+                        setCategory('Toutes')
+                        setConditionFilter('Tous')
+                        setMaxPriceFilter('')
+                      }}
+                    >
+                      <RotateCcw size={14} />
+                      Réinitialiser
+                    </button>
+                  )}
+                  <p className="results-count">
+                    {filteredProducts.length} annonce
+                    {filteredProducts.length > 1 ? 's' : ''}
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -1551,6 +1632,10 @@ function App() {
                     seller={product.seller}
                     sellerRating={product.sellerRating}
                     sellerReviewCount={product.sellerReviewCount}
+                    isOwnOffer={
+                      currentUser !== null &&
+                      product.sellerMatricule === currentUser.matricule
+                    }
                     onView={handleViewProduct}
                   />
                 ))}
@@ -1567,6 +1652,8 @@ function App() {
                     onClick={() => {
                       setSearch('')
                       setCategory('Toutes')
+                      setConditionFilter('Tous')
+                      setMaxPriceFilter('')
                     }}
                   >
                     <RotateCcw size={16} />

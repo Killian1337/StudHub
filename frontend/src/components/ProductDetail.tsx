@@ -18,6 +18,8 @@ import ImageCarousel from './ImageCarousel'
 type ProductDetailProps = {
   product: Product
   currentUser: LoggedUser | null
+  userBalance: number | null
+  balanceHidden: boolean
   onBack: () => void
   onBuy: (productId: number) => Promise<void>
   onContact: (productId: number) => Promise<void>
@@ -29,6 +31,8 @@ type ProductDetailProps = {
 function ProductDetail({
   product,
   currentUser,
+  userBalance,
+  balanceHidden,
   onBack,
   onBuy,
   onContact,
@@ -44,6 +48,16 @@ function ProductDetail({
     currentUser !== null &&
     product.sellerMatricule !== undefined &&
     product.sellerMatricule === currentUser.matricule
+
+  const insufficientBalance =
+    currentUser !== null &&
+    !isOwnOffer &&
+    userBalance !== null &&
+    userBalance < product.price
+  const missingStk =
+    insufficientBalance && userBalance !== null
+      ? product.price - userBalance
+      : 0
 
   async function handleBuyClick() {
     if (!currentUser) {
@@ -209,15 +223,19 @@ function ProductDetail({
               <button
                 type="button"
                 className="buy-button"
-                disabled={buying || contacting}
+                disabled={buying || contacting || insufficientBalance}
                 onClick={handleBuyClick}
               >
                 <ShoppingCart size={22} />
                 {!currentUser
                   ? 'Se connecter pour acheter'
-                  : buying
-                    ? 'Réservation...'
-                    : `Réserver pour ${product.price} STK`}
+                  : insufficientBalance
+                    ? balanceHidden
+                      ? 'Solde insuffisant'
+                      : `Solde insuffisant (manque ${missingStk} STK)`
+                    : buying
+                      ? 'Réservation...'
+                      : `Réserver pour ${product.price} STK`}
               </button>
 
               {currentUser && (

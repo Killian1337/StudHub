@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -25,6 +26,7 @@ import com.studhub.backend.marketplace.OffreRequest;
 import com.studhub.backend.utilisateur.UtilisateurRepository;
 
 @Component
+@Profile("!test")
 @Order(2)
 public class DataSeederContenu implements CommandLineRunner {
 

@@ -35,11 +35,13 @@ import {
 } from '../api/client'
 import {
   actionRequiseTutorat,
-  confirmationActionTutorat,
+  confirmOptionsTutorat,
+  formatDateSeanceHumaine,
   isSeanceEnAttente,
   libelleStatutTutorat,
   type TutoratAction,
 } from '../utils/tutorat'
+import { useUiFeedback } from '../context/UiFeedbackContext'
 import type { LoggedUser } from './Auth'
 import StarRatingEditor from './StarRatingEditor'
 
@@ -165,6 +167,7 @@ function Profile({
   onEditOffer,
   onViewTutor,
 }: ProfileProps) {
+  const { confirm, showToast } = useUiFeedback()
   const [profil, setProfil] = useState<BackendUtilisateur | null>(null)
   const [solde, setSolde] = useState<number | null>(null)
   const [achats, setAchats] = useState<BackendTransactionMarketplace[]>([])
@@ -304,7 +307,8 @@ function Profile({
     action: Exclude<TutoratAction, 'reserver'>
   ) {
     if (!currentUser?.token || busySeanceId !== null) return
-    if (!window.confirm(confirmationActionTutorat(seance, action))) return
+    const ok = await confirm(confirmOptionsTutorat(seance, action))
+    if (!ok) return
 
     setError('')
     setActionMessage('')
@@ -318,9 +322,10 @@ function Profile({
           token: currentUser.token,
         }
       )
-      setActionMessage(
+      const finalMsg =
         typeof msg === 'string' && msg ? msg : 'Séance mise à jour.'
-      )
+      setActionMessage(finalMsg)
+      showToast(finalMsg, 'success')
       await chargerDonnees()
       onMarketplaceChanged()
     } catch (err) {
@@ -344,9 +349,12 @@ function Profile({
   ) {
     if (!currentUser?.token || deletingId !== null) return
 
-    const confirmed = window.confirm(
-      `Voulez-vous vraiment retirer l'annonce « ${titre} » de la marketplace ?`
-    )
+    const confirmed = await confirm({
+      title: "Retirer l'annonce",
+      message: `Voulez-vous vraiment retirer l'annonce « ${titre} » de la marketplace ?`,
+      confirmLabel: 'Retirer',
+      danger: true,
+    })
 
     if (!confirmed) return
 
@@ -364,7 +372,9 @@ function Profile({
         prev.filter((o) => o.idOffre !== idOffre)
       )
 
-      setActionMessage(`Annonce « ${titre} » retirée avec succès.`)
+      const msg = `Annonce « ${titre} » retirée avec succès.`
+      setActionMessage(msg)
+      showToast(msg, 'success')
 
       onMarketplaceChanged()
     } catch (err) {
@@ -396,11 +406,10 @@ function Profile({
           token: currentUser.token,
         }
       )
-      setActionMessage(
-        typeof msg === 'string' && msg
-          ? msg
-          : 'Validation enregistrée.'
-      )
+      const finalMsg =
+        typeof msg === 'string' && msg ? msg : 'Validation enregistrée.'
+      setActionMessage(finalMsg)
+      showToast(finalMsg, 'success')
       await chargerDonnees()
       onMarketplaceChanged()
     } catch (err) {
@@ -423,9 +432,12 @@ function Profile({
     titre: string
   ) {
     if (!currentUser?.token || busyTxId !== null) return
-    const confirmed = window.confirm(
-      `Annuler l'achat de « ${titre} » ? L'acheteur sera remboursé et l'annonce remise en ligne.`
-    )
+    const confirmed = await confirm({
+      title: 'Annuler la transaction',
+      message: `Annuler l'achat de « ${titre} » ? L'acheteur sera remboursé et l'annonce remise en ligne.`,
+      confirmLabel: 'Oui, annuler',
+      danger: true,
+    })
     if (!confirmed) return
 
     setError('')
@@ -439,11 +451,12 @@ function Profile({
           token: currentUser.token,
         }
       )
-      setActionMessage(
+      const finalMsg =
         typeof msg === 'string' && msg
           ? msg
           : 'Transaction annulée et STK remboursés.'
-      )
+      setActionMessage(finalMsg)
+      showToast(finalMsg, 'success')
       await chargerDonnees()
       onMarketplaceChanged()
     } catch (err) {
@@ -499,9 +512,9 @@ function Profile({
         )
       )
 
-      setActionMessage(
-        `Merci ! Votre avis (${note}/5) a été enregistré.`
-      )
+      const msg = `Merci ! Votre avis (${note}/5) a été enregistré.`
+      setActionMessage(msg)
+      showToast(msg, 'success')
 
       onMarketplaceChanged()
     } catch (err) {
@@ -553,9 +566,9 @@ function Profile({
         )
       )
 
-      setActionMessage(
-        `Merci ! Votre avis tuteur (${note}/5) a été enregistré.`
-      )
+      const msg = `Merci ! Votre avis tuteur (${note}/5) a été enregistré.`
+      setActionMessage(msg)
+      showToast(msg, 'success')
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized()
@@ -901,7 +914,7 @@ function Profile({
 
                           <p className="profile-offer-meta">
                             <Calendar size={14} />
-                            {formatDateFr(seance.dateHeure)} ·{' '}
+                            {formatDateSeanceHumaine(seance.dateHeure).label} ·{' '}
                             {seance.dureeSeance} min
                           </p>
 

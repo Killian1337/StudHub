@@ -20,12 +20,18 @@ import {
   type BackendSeanceTutorat,
   type BackendTuteurProfile,
 } from '../api/client'
-import { confirmationActionTutorat } from '../utils/tutorat'
+import {
+  confirmOptionsTutorat,
+  formatDateSeanceHumaine,
+} from '../utils/tutorat'
+import { useUiFeedback } from '../context/UiFeedbackContext'
 import type { LoggedUser } from './Auth'
 
 type TutorProfileProps = {
   tutorMatricule: number
   currentUser: LoggedUser | null
+  userBalance: number | null
+  balanceHidden: boolean
   backLabel: string
   onBack: () => void
   onOpenMyProfile: () => void
@@ -37,6 +43,8 @@ type TutorProfileProps = {
 function TutorProfile({
   tutorMatricule,
   currentUser,
+  userBalance,
+  balanceHidden,
   backLabel,
   onBack,
   onOpenMyProfile,
@@ -44,6 +52,7 @@ function TutorProfile({
   onRequireAuth,
   onUnauthorized,
 }: TutorProfileProps) {
+  const { confirm, showToast } = useUiFeedback()
   const [profile, setProfile] = useState<BackendTuteurProfile | null>(null)
   const [matieres, setMatieres] = useState<BackendMatiere[]>([])
   const [loading, setLoading] = useState(false)
@@ -96,7 +105,8 @@ function TutorProfile({
 
   async function handleReserve(seance: BackendSeanceTutorat) {
     if (!currentUser?.token || busyId !== null) return
-    if (!window.confirm(confirmationActionTutorat(seance, 'reserver'))) return
+    const ok = await confirm(confirmOptionsTutorat(seance, 'reserver'))
+    if (!ok) return
 
     setError('')
     setStatusMessage('')
@@ -109,11 +119,12 @@ function TutorProfile({
           token: currentUser.token,
         }
       )
-      setStatusMessage(
+      const finalMsg =
         typeof msg === 'string' && msg
           ? msg
           : 'Séance réservée ! Retrouvez-la dans Mon profil.'
-      )
+      setStatusMessage(finalMsg)
+      showToast(finalMsg, 'success')
       onBalanceChanged()
       await chargerProfil()
     } catch (err) {
@@ -285,67 +296,90 @@ function TutorProfile({
                 Ce tuteur n'a aucune séance disponible en ce moment.
               </p>
             ) : (
-              <div className="module-list">
-                {profile.seancesDisponibles.map((seance) => (
-                  <article
-                    className="module-card tutorat-card"
-                    key={seance.idSeance}
-                  >
-                    <div className="module-card-meta">
-                      <span className="status-pill status-info">
-                        {nomMatiere(seance.idMatiere)}
-                      </span>
-                      <span className="status-pill status-open">
-                        Disponible
-                      </span>
-                    </div>
+              <div className="module-list tutorat-grid">
+                {profile.seancesDisponibles.map((seance) => {
+                  const { label: dateLabel, isSoon } = formatDateSeanceHumaine(
+                    seance.dateHeure
+                  )
+                  const insufficientBalance =
+                    !isOwnProfile &&
+                    userBalance !== null &&
+                    userBalance < seance.prixSeance
+                  const missingStk =
+                    insufficientBalance && userBalance !== null
+                      ? seance.prixSeance - userBalance
+                      : 0
 
-                    <div className="tutorat-title">
-                      <div className="tutorat-card-icon">
-                        <GraduationCap size={28} />
+                  return (
+                    <article
+                      className="module-card tutorat-card"
+                      key={seance.idSeance}
+                    >
+                      <div className="module-card-meta">
+                        <span className="status-pill status-info">
+                          {nomMatiere(seance.idMatiere)}
+                        </span>
+                        <span className="status-pill status-open">
+                          Disponible
+                        </span>
+                        {isSoon && (
+                          <span className="status-pill status-soon">
+                            Bientôt
+                          </span>
+                        )}
                       </div>
-                      <div>
-                        <h3>{seance.description || 'Séance de tutorat'}</h3>
-                      </div>
-                    </div>
 
-                    <div className="tutorat-facts">
-                      <div>
-                        <Calendar size={18} />
-                        <span>Date et heure</span>
-                        <strong>{formatDateFr(seance.dateHeure)}</strong>
+                      <div className="tutorat-title">
+                        <div className="tutorat-card-icon">
+                          <GraduationCap size={28} />
+                        </div>
+                        <div>
+                          <h3>{seance.description || 'Séance de tutorat'}</h3>
+                        </div>
                       </div>
-                      <div>
-                        <Clock size={18} />
-                        <span>Durée</span>
-                        <strong>{seance.dureeSeance} min</strong>
-                      </div>
-                      <div>
-                        <Coins size={18} />
-                        <span>Prix</span>
-                        <strong className="tutorat-price">
-                          {seance.prixSeance} STK
-                        </strong>
-                      </div>
-                    </div>
 
-                    {!isOwnProfile && (
-                      <div className="module-actions">
-                        <button
-                          type="button"
-                          className="submit-button inline-action-btn"
-                          disabled={busyId !== null}
-                          onClick={() => handleReserve(seance)}
-                        >
-                          <ShieldCheck size={16} />
-                          {busyId === seance.idSeance
-                            ? 'Réservation...'
-                            : `Réserver (${seance.prixSeance} STK)`}
-                        </button>
+                      <div className="tutorat-facts">
+                        <div>
+                          <Calendar size={18} />
+                          <span>Date et heure</span>
+                          <strong>{dateLabel}</strong>
+                        </div>
+                        <div>
+                          <Clock size={18} />
+                          <span>Durée</span>
+                          <strong>{seance.dureeSeance} min</strong>
+                        </div>
+                        <div>
+                          <Coins size={18} />
+                          <span>Prix</span>
+                          <strong className="tutorat-price">
+                            {seance.prixSeance} STK
+                          </strong>
+                        </div>
                       </div>
-                    )}
-                  </article>
-                ))}
+
+                      {!isOwnProfile && (
+                        <div className="module-actions">
+                          <button
+                            type="button"
+                            className="submit-button inline-action-btn"
+                            disabled={busyId !== null || insufficientBalance}
+                            onClick={() => handleReserve(seance)}
+                          >
+                            <ShieldCheck size={16} />
+                            {insufficientBalance
+                              ? balanceHidden
+                                ? 'Solde insuffisant'
+                                : `Solde insuffisant (manque ${missingStk} STK)`
+                              : busyId === seance.idSeance
+                                ? 'Réservation...'
+                                : `Réserver (${seance.prixSeance} STK)`}
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  )
+                })}
               </div>
             )}
           </div>

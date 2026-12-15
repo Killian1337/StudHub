@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -54,6 +55,12 @@ public class TutoratController {
     @ResponseStatus(HttpStatus.CREATED)
     public int publier(@RequestBody SeanceRequest r, @AuthenticationPrincipal Jwt jwt) {
         return service.publier(matricule(jwt), r);
+    }
+
+    @PutMapping("/seances/{id}")
+    public SeanceTutorat modifier(@PathVariable int id, @RequestBody SeanceRequest r,
+                                  @AuthenticationPrincipal Jwt jwt) {
+        return service.modifier(matricule(jwt), id, r);
     }
 
     @PostMapping("/seances/{id}/reserver")

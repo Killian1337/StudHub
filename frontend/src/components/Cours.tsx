@@ -22,6 +22,7 @@ import {
   type BackendMatiere,
 } from '../api/client'
 import type { LoggedUser } from './Auth'
+import { useUiFeedback } from '../context/UiFeedbackContext'
 
 type CoursProps = {
   currentUser: LoggedUser | null
@@ -91,6 +92,7 @@ function Cours({
   onUnauthorized,
   onBalanceChanged,
 }: CoursProps) {
+  const { confirm, showToast } = useUiFeedback()
   const [matieres, setMatieres] = useState<BackendMatiere[]>([])
   const [coursList, setCoursList] = useState<BackendCours[]>([])
   const [filterMatiere, setFilterMatiere] = useState('')
@@ -280,9 +282,11 @@ function Cours({
     }
 
     if (cours.prix > 0) {
-      const confirmed = window.confirm(
-        `Voulez-vous acheter « ${cours.titre} » pour ${cours.prix} STK ?`
-      )
+      const confirmed = await confirm({
+        title: 'Acheter ce cours',
+        message: `Voulez-vous acheter « ${cours.titre} » pour ${cours.prix} STK ?`,
+        confirmLabel: `Acheter (${cours.prix} STK)`,
+      })
 
       if (!confirmed) return
     }
@@ -303,9 +307,9 @@ function Cours({
           : [...prev, cours.idCours]
       )
 
-      setStatusMessage(
-        `Accès acquis pour « ${cours.titre} » ! Vous pouvez maintenant télécharger le PDF.`
-      )
+      const msg = `Accès acquis pour « ${cours.titre} » ! Vous pouvez maintenant télécharger le PDF.`
+      setStatusMessage(msg)
+      showToast(msg, 'success')
 
       onBalanceChanged()
     } catch (err) {

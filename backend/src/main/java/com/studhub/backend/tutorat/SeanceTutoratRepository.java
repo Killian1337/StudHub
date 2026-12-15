@@ -119,4 +119,14 @@ public class SeanceTutoratRepository {
             "UPDATE \"Seance_tutorat\" SET statut_seance = ? WHERE id_seance = ? AND statut_seance = ?",
             nouveau, idSeance, ancien) == 1;
     }
+
+    /** Met à jour une séance appartenant au tuteur tant qu'elle est encore disponible. */
+    public boolean modifierDisponible(int idSeance, int matriculeTuteur, SeanceRequest r) {
+        return jdbc.update(
+            "UPDATE \"Seance_tutorat\" SET description = ?, prix_seance = ?, date_heure = ?, " +
+            "duree_seance = ?, id_matiere = ? " +
+            "WHERE id_seance = ? AND id_tuteur = ? AND statut_seance = 'DISPONIBLE'",
+            r.description(), r.prixSeance(), Timestamp.valueOf(r.dateHeure()),
+            r.dureeSeance(), r.idMatiere(), idSeance, matriculeTuteur) == 1;
+    }
 }

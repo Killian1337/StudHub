@@ -42,7 +42,7 @@ public class TutoratService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Utilisateur introuvable"));
     }
 
-    public int publier(int matriculeTuteur, SeanceRequest r) {
+    private static void validerSeance(SeanceRequest r) {
         if (r.prixSeance() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le prix doit être positif");
         }
@@ -52,7 +52,29 @@ public class TutoratService {
         if (r.dateHeure() == null || r.dateHeure().isBefore(LocalDateTime.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La date doit être dans le futur");
         }
+    }
+
+    public int publier(int matriculeTuteur, SeanceRequest r) {
+        validerSeance(r);
         return seanceRepo.creer(r, matriculeTuteur);
+    }
+
+    @Transactional
+    public SeanceTutorat modifier(int matriculeTuteur, int idSeance, SeanceRequest r) {
+        SeanceTutorat s = seance(idSeance);
+        if (s.idTuteur() != matriculeTuteur) {
+            throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN, "Vous ne pouvez modifier que vos propres séances");
+        }
+        if (!"DISPONIBLE".equals(s.statutSeance())) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "Impossible de modifier une séance déjà réservée ou terminée");
+        }
+        validerSeance(r);
+        if (!seanceRepo.modifierDisponible(idSeance, matriculeTuteur, r)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La séance a changé d'état");
+        }
+        return seance(idSeance);
     }
 
     @Transactional
