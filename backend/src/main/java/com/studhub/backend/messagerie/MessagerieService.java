@@ -15,11 +15,14 @@ public class MessagerieService {
     public MessagerieService(MessagerieRepository repo) { this.repo = repo; }
 
     @Transactional
-    public Conversation contacter(int matricule, int idOffre) {
+    public Conversation contacter(int matricule, int idOffre, Integer idAcheteurCible) {
         int vendeur = repo.vendeurDeOffre(idOffre)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Offre introuvable"));
         if (vendeur == matricule) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tu ne peux pas te contacter toi-même");
+            if (idAcheteurCible == null || idAcheteurCible == matricule) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tu ne peux pas te contacter toi-même");
+            }
+            return repo.trouverOuCreer(idOffre, idAcheteurCible);
         }
         return repo.trouverOuCreer(idOffre, matricule);
     }

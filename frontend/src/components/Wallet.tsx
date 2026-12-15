@@ -21,9 +21,12 @@ import {
   type BackendUtilisateur,
 } from '../api/client'
 import type { LoggedUser } from './Auth'
+import BalanceToggleButton from './BalanceToggleButton'
 
 type WalletProps = {
   currentUser: LoggedUser | null
+  balanceHidden: boolean
+  onToggleBalanceHidden: () => void
   onRequireAuth: () => void
   onUnauthorized: () => void
 }
@@ -67,6 +70,8 @@ function libelleMotif(motif: string, incoming: boolean): string {
 
 function Wallet({
   currentUser,
+  balanceHidden,
+  onToggleBalanceHidden,
   onRequireAuth,
   onUnauthorized,
 }: WalletProps) {
@@ -204,6 +209,11 @@ function Wallet({
 
       const matchesSearch =
         t.label.toLowerCase().includes(query) ||
+        (t.detail ?? '').toLowerCase().includes(query) ||
+        (t.emetteurNom ?? '').toLowerCase().includes(query) ||
+        (t.destinataireNom ?? '').toLowerCase().includes(query) ||
+        (t.categorie ?? '').toLowerCase().includes(query) ||
+        `#${t.idMouvement}`.includes(query) ||
         formatDateFr(t.dateMouvement).includes(query) ||
         String(t.montant).includes(query)
 
@@ -281,11 +291,21 @@ function Wallet({
       ) : (
         <>
           <div className="wallet-balance">
-            <WalletIcon size={40} />
+            <div className="wallet-balance-top">
+              <WalletIcon size={40} />
+              <BalanceToggleButton
+                hidden={balanceHidden}
+                isLoggedIn={true}
+                onToggle={onToggleBalanceHidden}
+                className="wallet-card-toggle"
+              />
+            </div>
 
             <p>Solde disponible</p>
 
-            <h3>{solde ?? '—'} STK</h3>
+            <h3>
+              {balanceHidden ? '•••• STK' : `${solde ?? '—'} STK`}
+            </h3>
 
             <span className="wallet-balance-caption">
               STK utilisables sur StudHub
@@ -301,7 +321,7 @@ function Wallet({
               <span>Entrées de STK</span>
 
               <strong className="wallet-received">
-                +{totalReceived} STK
+                {balanceHidden ? '•••• STK' : `+${totalReceived} STK`}
               </strong>
             </div>
 
@@ -313,7 +333,7 @@ function Wallet({
               <span>Sorties de STK</span>
 
               <strong className="wallet-spent">
-                -{totalSpent} STK
+                {balanceHidden ? '•••• STK' : `-${totalSpent} STK`}
               </strong>
             </div>
 
@@ -365,9 +385,11 @@ function Wallet({
                 <span>Perte estimée</span>
 
                 <strong>
-                  {estimatedLoss === null
-                    ? '—'
-                    : `${estimatedLoss} STK`}
+                  {balanceHidden
+                    ? '•••• STK'
+                    : estimatedLoss === null
+                      ? '—'
+                      : `${estimatedLoss} STK`}
                 </strong>
               </div>
             </div>
@@ -376,9 +398,11 @@ function Wallet({
               <span>Solde estimé après érosion</span>
 
               <strong>
-                {solde === null || estimatedLoss === null
-                  ? '—'
-                  : `${solde - estimatedLoss} STK`}
+                {balanceHidden
+                  ? '•••• STK'
+                  : solde === null || estimatedLoss === null
+                    ? '—'
+                    : `${solde - estimatedLoss} STK`}
               </strong>
             </div>
 
@@ -408,7 +432,7 @@ function Wallet({
               <input
                 type="search"
                 aria-label="Rechercher une transaction"
-                placeholder="Rechercher une transaction..."
+                placeholder="Rechercher par article, étudiant, motif, #id..."
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -525,11 +549,29 @@ function Wallet({
                       )}
                     </div>
 
-                    <div>
-                      <strong>{mouvement.label}</strong>
+                    <div className="transaction-details-body">
+                      <div className="transaction-title-row">
+                        <strong>{mouvement.label}</strong>
+                        {mouvement.categorie && (
+                          <span className="status-pill status-info">
+                            {mouvement.categorie}
+                          </span>
+                        )}
+                        <span className="transaction-ref">
+                          #{mouvement.idMouvement}
+                        </span>
+                      </div>
 
-                      <p>
-                        {formatDateFr(mouvement.dateMouvement)}
+                      {mouvement.detail && (
+                        <p className="transaction-context">{mouvement.detail}</p>
+                      )}
+
+                      <p className="transaction-ledger-flow">
+                        {mouvement.emetteurNom && mouvement.destinataireNom
+                          ? `${mouvement.emetteurNom} → ${mouvement.destinataireNom} · `
+                          : ''}
+                        {formatDateFr(mouvement.dateMouvement)} ·{' '}
+                        {mouvement.statut}
                       </p>
                     </div>
                   </div>

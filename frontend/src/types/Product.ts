@@ -4,6 +4,7 @@ export type Product = {
   price: number
   image: string
   images: string[]
+  rawImages?: string[]
   category: string
   description: string
   seller: string

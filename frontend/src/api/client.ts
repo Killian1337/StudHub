@@ -47,6 +47,10 @@ export type BackendMouvementToken = {
   statut: string
   idPortefeuilleEmetteur: number | null
   idPortefeuilleDestinataire: number | null
+  emetteurNom?: string | null
+  destinataireNom?: string | null
+  detail?: string | null
+  categorie?: string | null
 }
 
 export type BackendTransactionMarketplace = {
@@ -83,6 +87,35 @@ export type BackendVendeurProfile = {
   nbVentes: number
   offresDisponibles: BackendOffre[]
   avis: BackendAvisPublic[]
+}
+
+export type BackendConversation = {
+  idConversation: number
+  idOffre: number
+  idAcheteur: number
+  dateCreation: string
+}
+
+export type BackendConversationResume = {
+  idConversation: number
+  idOffre: number
+  titreOffre: string
+  idVendeur: number
+  idAcheteur: number
+  dernierMessage: string | null
+  nonLus: number
+  vendeurNomAffiche: string | null
+  acheteurNomAffiche: string | null
+  imageOffre: string | null
+}
+
+export type BackendMessage = {
+  idMessage: number
+  idConversation: number
+  idExpediteur: number
+  contenu: string
+  dateEnvoi: string
+  lu: boolean
 }
 
 export type BackendMatiere = {
@@ -200,7 +233,8 @@ export async function apiRequest<T>(
 export async function apiFormData<T>(
   path: string,
   formData: FormData,
-  token?: string
+  token?: string,
+  method: 'POST' | 'PUT' = 'POST'
 ): Promise<T> {
   const headers: Record<string, string> = {}
   if (token) {
@@ -210,7 +244,7 @@ export async function apiFormData<T>(
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
-      method: 'POST',
+      method,
       headers,
       body: formData,
     })
@@ -303,6 +337,39 @@ export function resolveOffreImageUrl(imageName: string): string {
     return imageName
   }
   return `${API_BASE_URL}/marketplace/images/${encodeURIComponent(imageName)}`
+}
+
+export function getOffreFallback(titre: string): {
+  category: string
+  image: string
+} {
+  const lower = titre.toLowerCase()
+
+  if (
+    lower.includes('livre') ||
+    lower.includes('syllabus') ||
+    lower.includes('cahier')
+  ) {
+    return { category: 'Livres', image: '/products/livres.jpg' }
+  }
+  if (lower.includes('calculatrice')) {
+    return { category: 'Électronique', image: '/products/calculatrice.jpg' }
+  }
+  if (
+    lower.includes('arduino') ||
+    lower.includes('souris') ||
+    lower.includes('ordinateur') ||
+    lower.includes('pc')
+  ) {
+    return { category: 'Électronique', image: '/products/ordinateur.jpg' }
+  }
+  if (lower.includes('casque')) {
+    return { category: 'Électronique', image: '/products/casque.jpg' }
+  }
+  if (lower.includes('lampe')) {
+    return { category: 'Maison', image: '/products/lampe.jpg' }
+  }
+  return { category: 'Accessoires', image: '/products/sac.jpg' }
 }
 
 export function formatDateFr(isoDate: string): string {

@@ -8,6 +8,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import com.studhub.backend.utilisateur.Utilisateur;
+
 @Repository
 public class TransactionRepository {
 
@@ -48,9 +50,9 @@ public class TransactionRepository {
             idVendeur,
             rs.getString("titre_offre"),
             premiereImage,
-            OffreRepository.formaterNomVendeur(
+            Utilisateur.nomAffiche(
                 rs.getString("acheteur_prenom"), rs.getString("acheteur_nom"), idAcheteur),
-            OffreRepository.formaterNomVendeur(
+            Utilisateur.nomAffiche(
                 rs.getString("vendeur_prenom"), rs.getString("vendeur_nom"), idVendeur));
     };
 

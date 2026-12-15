@@ -9,17 +9,19 @@ import {
   Wallet,
   CheckCircle2,
   Clock,
+  MessageCircle,
   ShieldCheck,
   XCircle,
   Search,
-  ImageOff,
   Package,
   Calendar,
+  Pencil,
 } from 'lucide-react'
 import {
   ApiError,
   apiRequest,
   formatDateFr,
+  getOffreFallback,
   resolveOffreImageUrl,
   type BackendOffre,
   type BackendSoldeResponse,
@@ -30,10 +32,13 @@ import type { LoggedUser } from './Auth'
 
 type ProfileProps = {
   currentUser: LoggedUser | null
+  balanceHidden: boolean
   onRequireAuth: () => void
   onUnauthorized: () => void
   onLogout: () => void
   onMarketplaceChanged: () => void
+  onContactOffer: (idOffre: number, idAcheteur?: number) => Promise<void>
+  onEditOffer: (offre: BackendOffre) => void
 }
 
 function libelleStatutTransaction(statut: string, role: 'buyer' | 'seller'): string {
@@ -62,28 +67,36 @@ function OfferImage({
     setFailed(false)
   }, [image])
 
+  const src =
+    image && !failed
+      ? resolveOffreImageUrl(image)
+      : getOffreFallback(title).image
+
   return (
     <div className="profile-offer-image">
-      {image && !failed ? (
-        <img
-          src={resolveOffreImageUrl(image)}
-          alt={title}
-          loading="lazy"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <ImageOff size={28} />
-      )}
+      <img
+        src={src}
+        alt={title}
+        loading="lazy"
+        onError={() => {
+          if (!failed) {
+            setFailed(true)
+          }
+        }}
+      />
     </div>
   )
 }
 
 function Profile({
   currentUser,
+  balanceHidden,
   onRequireAuth,
   onUnauthorized,
   onLogout,
   onMarketplaceChanged,
+  onContactOffer,
+  onEditOffer,
 }: ProfileProps) {
   const [profil, setProfil] = useState<BackendUtilisateur | null>(null)
   const [solde, setSolde] = useState<number | null>(null)
@@ -495,7 +508,13 @@ function Profile({
 
               <div>
                 <strong>Solde disponible</strong>
-                <p>{solde !== null ? `${solde} STK` : '—'}</p>
+                <p>
+                  {balanceHidden
+                    ? '•••• STK'
+                    : solde !== null
+                      ? `${solde} STK`
+                      : '—'}
+                </p>
               </div>
             </div>
           </div>
@@ -503,7 +522,7 @@ function Profile({
           <div className="profile-stats">
             <div className="profile-stat">
               <Wallet size={26} />
-              <strong>{solde ?? '—'}</strong>
+              <strong>{balanceHidden ? '••••' : solde ?? '—'}</strong>
               <span>STK disponibles</span>
             </div>
 
@@ -651,23 +670,35 @@ function Profile({
                     </strong>
 
                     {offre.disponible && (
-                      <button
-                        type="button"
-                        className="danger-button"
-                        disabled={deletingId !== null}
-                        onClick={() =>
-                          handleDeleteOffer(
-                            offre.idOffre,
-                            offre.titre
-                          )
-                        }
-                      >
-                        <Trash2 size={16} />
+                      <div className="profile-offer-action-buttons">
+                        <button
+                          type="button"
+                          className="secondary-action-btn"
+                          disabled={deletingId !== null}
+                          onClick={() => onEditOffer(offre)}
+                        >
+                          <Pencil size={16} />
+                          Modifier
+                        </button>
 
-                        {deletingId === offre.idOffre
-                          ? 'Retrait...'
-                          : 'Retirer'}
-                      </button>
+                        <button
+                          type="button"
+                          className="danger-button"
+                          disabled={deletingId !== null}
+                          onClick={() =>
+                            handleDeleteOffer(
+                              offre.idOffre,
+                              offre.titre
+                            )
+                          }
+                        >
+                          <Trash2 size={16} />
+
+                          {deletingId === offre.idOffre
+                            ? 'Retrait...'
+                            : 'Retirer'}
+                        </button>
+                      </div>
                     )}
                   </div>
                 </article>
@@ -782,6 +813,27 @@ function Profile({
                                 {busy ? 'Validation...' : 'Confirmer la remise'}
                               </button>
                             )}
+
+                            <button
+                              type="button"
+                              className="secondary-action-btn"
+                              disabled={busyTxId !== null}
+                              onClick={() =>
+                                onContactOffer(
+                                  vente.idOffre,
+                                  vente.idMatriculeEcam
+                                ).catch((err) =>
+                                  setError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : "Impossible d'ouvrir la discussion."
+                                  )
+                                )
+                              }
+                            >
+                              <MessageCircle size={15} />
+                              Discuter
+                            </button>
 
                             <button
                               type="button"
@@ -1013,6 +1065,24 @@ function Profile({
                               {busy ? 'Validation...' : 'Confirmer la remise'}
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            className="secondary-action-btn"
+                            disabled={busyTxId !== null}
+                            onClick={() =>
+                              onContactOffer(achat.idOffre).catch((err) =>
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : "Impossible d'ouvrir la discussion."
+                                )
+                              )
+                            }
+                          >
+                            <MessageCircle size={15} />
+                            Discuter
+                          </button>
 
                           <button
                             type="button"

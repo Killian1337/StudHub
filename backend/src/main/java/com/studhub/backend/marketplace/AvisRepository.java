@@ -5,6 +5,8 @@ import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import com.studhub.backend.utilisateur.Utilisateur;
+
 @Repository
 public class AvisRepository {
 
@@ -38,7 +40,7 @@ public class AvisRepository {
                 rs.getInt("note"),
                 rs.getString("commentaire"),
                 rs.getTimestamp("date_avis").toLocalDateTime(),
-                OffreRepository.formaterNomVendeur(
+                Utilisateur.nomAffiche(
                     rs.getString("acheteur_prenom"),
                     rs.getString("acheteur_nom"),
                     rs.getInt("id_acheteur")),

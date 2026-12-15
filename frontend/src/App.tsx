@@ -20,12 +20,16 @@ import {
   X,
   ChevronDown,
   RotateCcw,
+  MessageCircle,
 } from 'lucide-react'
 import {
   ApiError,
   apiFormData,
   apiRequest,
+  getOffreFallback,
   resolveOffreImageUrl,
+  type BackendConversation,
+  type BackendConversationResume,
   type BackendOffre,
   type BackendSoldeResponse,
   type BackendUtilisateur,
@@ -33,47 +37,24 @@ import {
 import Auth, { type LoggedUser, type AuthMode } from './components/Auth'
 import Profile from './components/Profile'
 import Wallet from './components/Wallet'
-import SellForm, { type NewOfferSubmission } from './components/SellForm'
+import SellForm, {
+  type EditableOffer,
+  type NewOfferSubmission,
+} from './components/SellForm'
 import Forum from './components/Forum'
 import Tutorat from './components/Tutorat'
 import Cours from './components/Cours'
+import Messages from './components/Messages'
 import type { Product } from './types/Product'
 import ProductDetail from './components/ProductDetail'
 import ProductCard from './components/ProductCard'
 import SellerProfile from './components/SellerProfile'
+import BalanceToggleButton from './components/BalanceToggleButton'
 import './App.css'
 
 function mapOffreToProduct(offre: BackendOffre): Product {
-  const lower = offre.titre.toLowerCase()
-
-  let fallbackCategory = 'Accessoires'
-  let fallbackImage = '/products/sac.jpg'
-
-  if (
-    lower.includes('livre') ||
-    lower.includes('syllabus') ||
-    lower.includes('cahier')
-  ) {
-    fallbackCategory = 'Livres'
-    fallbackImage = '/products/livres.jpg'
-  } else if (lower.includes('calculatrice')) {
-    fallbackCategory = 'Électronique'
-    fallbackImage = '/products/calculatrice.jpg'
-  } else if (
-    lower.includes('arduino') ||
-    lower.includes('souris') ||
-    lower.includes('ordinateur') ||
-    lower.includes('pc')
-  ) {
-    fallbackCategory = 'Électronique'
-    fallbackImage = '/products/ordinateur.jpg'
-  } else if (lower.includes('casque')) {
-    fallbackCategory = 'Électronique'
-    fallbackImage = '/products/casque.jpg'
-  } else if (lower.includes('lampe')) {
-    fallbackCategory = 'Maison'
-    fallbackImage = '/products/lampe.jpg'
-  }
+  const { category: fallbackCategory, image: fallbackImage } =
+    getOffreFallback(offre.titre)
 
   const resolvedImages =
     offre.images && offre.images.length > 0
@@ -86,6 +67,7 @@ function mapOffreToProduct(offre: BackendOffre): Product {
     price: Number(offre.prix),
     image: resolvedImages[0],
     images: resolvedImages,
+    rawImages: offre.images ?? [],
     category: offre.categorie || fallbackCategory,
     description: offre.description ?? '',
     seller: offre.vendeurNomAffiche || `Étudiant #${offre.idMatriculeEcam}`,
@@ -112,6 +94,10 @@ function App() {
   const [sellerReturnProductId, setSellerReturnProductId] = useState<
     number | null
   >(null)
+  const [editingOffer, setEditingOffer] = useState<EditableOffer | null>(null)
+  const [editReturnTo, setEditReturnTo] = useState<
+    'profile' | 'detail' | 'marketplace'
+  >('marketplace')
   const [allProducts, setAllProducts] = useState<Product[]>([])
   const [loadingProducts, setLoadingProducts] = useState(true)
   const [productsError, setProductsError] = useState('')
@@ -138,6 +124,7 @@ function App() {
     | 'cours'
     | 'forum'
     | 'tutorat'
+    | 'messages'
     | 'sell'
     | 'wallet'
     | 'profile'
@@ -145,6 +132,29 @@ function App() {
   >('marketplace')
 
   const [userBalance, setUserBalance] = useState<number | null>(null)
+  const [balanceHidden, setBalanceHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('studhub_hide_balance') === 'true'
+    } catch {
+      return false
+    }
+  })
+  const [unreadMessages, setUnreadMessages] = useState(0)
+
+  const toggleBalanceHidden = useCallback(() => {
+    setBalanceHidden((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('studhub_hide_balance', String(next))
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }, [])
+  const [activeConversationId, setActiveConversationId] = useState<
+    number | null
+  >(null)
 
   const chargerSolde = useCallback(async (token?: string) => {
     if (!token) {
@@ -189,6 +199,7 @@ function App() {
         | 'cours'
         | 'forum'
         | 'tutorat'
+        | 'messages'
         | 'sell'
         | 'wallet'
         | 'profile'
@@ -199,6 +210,10 @@ function App() {
       setSelectedProductId(null)
       setSelectedSellerMatricule(null)
       setSellerReturnProductId(null)
+      setEditingOffer(null)
+      if (page !== 'messages') {
+        setActiveConversationId(null)
+      }
       setCurrentPage(page)
 
       if (page !== 'auth') {
@@ -249,6 +264,7 @@ function App() {
   useEffect(() => {
     if (!currentUser?.token) {
       setUserBalance(null)
+      setUnreadMessages(0)
       return
     }
 
@@ -261,10 +277,16 @@ function App() {
       apiRequest<BackendSoldeResponse>('/tokens/solde', {
         token: currentUser.token,
       }),
+      apiRequest<BackendConversationResume[]>('/conversations', {
+        token: currentUser.token,
+      }).catch(() => [] as BackendConversationResume[]),
     ])
-      .then(([, soldeRes]) => {
+      .then(([, soldeRes, convs]) => {
         if (!cancelled) {
           setUserBalance(soldeRes.solde)
+          setUnreadMessages(
+            convs.reduce((sum, c) => sum + (c.nonLus || 0), 0)
+          )
         }
       })
       .catch((err) => {
@@ -311,6 +333,8 @@ function App() {
     localStorage.removeItem('studhub_user')
     setCurrentUser(null)
     setUserBalance(null)
+    setUnreadMessages(0)
+    setActiveConversationId(null)
     setAuthNotice('')
     setStatusBanner('')
     setAuthMode('login')
@@ -373,12 +397,10 @@ function App() {
       ?.scrollIntoView({ behavior: 'smooth' })
   }
 
-  async function handleAddProduct(offer: NewOfferSubmission) {
-    if (!currentUser?.token) {
-      openAuth('login')
-      return
-    }
-
+  function buildOfferFormData(
+    offer: NewOfferSubmission,
+    includePhotoOrder: boolean
+  ): FormData {
     const formData = new FormData()
     formData.append('titre', offer.name)
     formData.append('description', offer.description)
@@ -386,9 +408,65 @@ function App() {
     formData.append('categorie', offer.category)
     formData.append('etat', offer.condition)
 
+    if (includePhotoOrder) {
+      for (const entry of offer.photoOrder) {
+        formData.append('ordrePhotos', entry)
+      }
+    }
+
     for (const file of offer.files) {
       formData.append('images', file)
     }
+
+    return formData
+  }
+
+  function handleStartEditOffer(
+    offer: EditableOffer,
+    returnTo: 'profile' | 'detail' | 'marketplace'
+  ) {
+    if (!currentUser?.token) {
+      openAuth('login')
+      return
+    }
+    setDrawerOpen(false)
+    setUserMenuOpen(false)
+    setSelectedProductId(null)
+    setSelectedSellerMatricule(null)
+    setSellerReturnProductId(null)
+    setStatusBanner('')
+    setEditingOffer(offer)
+    setEditReturnTo(returnTo)
+    setCurrentPage('sell')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function handleCancelSellOrEdit() {
+    if (editingOffer) {
+      const offerId = editingOffer.id
+      const target = editReturnTo
+      setEditingOffer(null)
+      if (target === 'profile') {
+        navigateTo('profile')
+      } else if (target === 'detail') {
+        setCurrentPage('marketplace')
+        setSelectedProductId(offerId)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      } else {
+        navigateTo('marketplace')
+      }
+      return
+    }
+    navigateTo('marketplace')
+  }
+
+  async function handleAddProduct(offer: NewOfferSubmission) {
+    if (!currentUser?.token) {
+      openAuth('login')
+      return
+    }
+
+    const formData = buildOfferFormData(offer, false)
 
     try {
       await apiFormData<number>(
@@ -411,6 +489,80 @@ function App() {
         return
       }
 
+      throw error
+    }
+  }
+
+  async function handleUpdateProduct(offer: NewOfferSubmission) {
+    if (!currentUser?.token || !editingOffer) {
+      openAuth('login')
+      return
+    }
+
+    const offerId = editingOffer.id
+    const target = editReturnTo
+    const formData = buildOfferFormData(offer, true)
+
+    try {
+      await apiFormData<BackendOffre>(
+        `/marketplace/offres/${offerId}`,
+        formData,
+        currentUser.token,
+        'PUT'
+      )
+
+      await chargerOffres()
+      setEditingOffer(null)
+
+      if (target === 'profile') {
+        setCurrentPage('profile')
+      } else if (target === 'detail') {
+        setCurrentPage('marketplace')
+        setSelectedProductId(offerId)
+      } else {
+        setSelectedProductId(null)
+        setCurrentPage('marketplace')
+        setStatusBanner(`Annonce « ${offer.name} » mise à jour avec succès.`)
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        handleSessionExpired()
+        return
+      }
+
+      throw error
+    }
+  }
+
+  async function handleContactOffer(idOffre: number, idAcheteur?: number) {
+    if (!currentUser?.token) {
+      openAuth('login')
+      return
+    }
+    try {
+      const query = idAcheteur !== undefined ? `?acheteur=${idAcheteur}` : ''
+      const conv = await apiRequest<BackendConversation>(
+        `/offres/${idOffre}/conversation${query}`,
+        {
+          method: 'POST',
+          token: currentUser.token,
+        }
+      )
+      setSelectedProductId(null)
+      setSelectedSellerMatricule(null)
+      setSellerReturnProductId(null)
+      setDrawerOpen(false)
+      setUserMenuOpen(false)
+      setActiveConversationId(conv.idConversation)
+      setCurrentPage('messages')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        handleSessionExpired()
+        return
+      }
       throw error
     }
   }
@@ -465,13 +617,17 @@ function App() {
         ? 'Forum'
         : currentPage === 'tutorat'
           ? 'Tutorat'
-          : currentPage === 'wallet'
-            ? 'Portefeuille'
-            : currentPage === 'profile'
-              ? 'Mon profil'
-              : currentPage === 'sell'
-                ? 'Vendre'
-                : ''
+          : currentPage === 'messages'
+            ? 'Messages'
+            : currentPage === 'wallet'
+              ? 'Portefeuille'
+              : currentPage === 'profile'
+                ? 'Mon profil'
+                : currentPage === 'sell'
+                  ? editingOffer
+                    ? 'Modifier annonce'
+                    : 'Vendre'
+                  : ''
 
   const hasActiveFilters = search.trim() !== '' || category !== 'Toutes'
 
@@ -530,13 +686,39 @@ function App() {
 
               <button
                 type="button"
-                className={`navbar-wallet-pill ${currentPage === 'wallet' ? 'active' : ''}`}
-                aria-label="Ouvrir mon portefeuille"
-                onClick={() => navigateTo('wallet')}
+                className={`navbar-messages-btn ${currentPage === 'messages' ? 'active' : ''}`}
+                aria-label="Ouvrir mes messages"
+                onClick={() => navigateTo('messages')}
               >
-                <WalletIcon size={17} />
-                <span>{userBalance !== null ? `${userBalance} STK` : '…'}</span>
+                <MessageCircle size={19} />
+                {unreadMessages > 0 && (
+                  <span className="navbar-unread-dot">{unreadMessages}</span>
+                )}
               </button>
+
+              <div className="navbar-wallet-group">
+                <button
+                  type="button"
+                  className={`navbar-wallet-pill ${currentPage === 'wallet' ? 'active' : ''}`}
+                  aria-label="Ouvrir mon portefeuille"
+                  onClick={() => navigateTo('wallet')}
+                >
+                  <WalletIcon size={17} />
+                  <span>
+                    {balanceHidden
+                      ? '•••• STK'
+                      : userBalance !== null
+                        ? `${userBalance} STK`
+                        : '…'}
+                  </span>
+                </button>
+
+                <BalanceToggleButton
+                  hidden={balanceHidden}
+                  isLoggedIn={true}
+                  onToggle={toggleBalanceHidden}
+                />
+              </div>
 
               <div className="user-menu-wrapper" ref={userMenuRef}>
                 <button
@@ -597,7 +779,14 @@ function App() {
               </div>
             </>
           ) : (
-            <nav className="guest-nav-inline" aria-label="Navigation principale">
+            <div className="guest-navbar-actions">
+              <BalanceToggleButton
+                hidden={balanceHidden}
+                isLoggedIn={false}
+                onToggle={toggleBalanceHidden}
+              />
+
+              <nav className="guest-nav-inline" aria-label="Navigation principale">
               <a
                 href="#marketplace"
                 className={currentPage === 'marketplace' ? 'active' : ''}
@@ -635,6 +824,7 @@ function App() {
                 <User size={18} /> Inscription
               </a>
             </nav>
+            </div>
           )}
         </div>
       </header>
@@ -727,13 +917,27 @@ function App() {
 
               <button
                 type="button"
+                className={`drawer-item ${currentPage === 'messages' ? 'active' : ''}`}
+                onClick={() => navigateTo('messages')}
+              >
+                <MessageCircle size={19} />
+                <span>Messages</span>
+                {unreadMessages > 0 && (
+                  <span className="drawer-badge">{unreadMessages}</span>
+                )}
+              </button>
+
+              <button
+                type="button"
                 className={`drawer-item ${currentPage === 'wallet' ? 'active' : ''}`}
                 onClick={() => navigateTo('wallet')}
               >
                 <WalletIcon size={19} />
                 <span>Mes STK</span>
                 {userBalance !== null && (
-                  <span className="drawer-badge">{userBalance} STK</span>
+                  <span className="drawer-badge">
+                    {balanceHidden ? '•••• STK' : `${userBalance} STK`}
+                  </span>
                 )}
               </button>
 
@@ -1003,8 +1207,10 @@ function App() {
 
         {currentPage === 'sell' ? (
           <SellForm
-            onSubmit={handleAddProduct}
-            onCancel={() => navigateTo('marketplace')}
+            key={editingOffer ? `edit-${editingOffer.id}` : 'create'}
+            initialOffer={editingOffer}
+            onSubmit={editingOffer ? handleUpdateProduct : handleAddProduct}
+            onCancel={handleCancelSellOrEdit}
           />
         ) : currentPage === 'cours' ? (
           <Cours
@@ -1028,15 +1234,27 @@ function App() {
             onUnauthorized={handleSessionExpired}
             onBalanceChanged={() => chargerSolde(currentUser?.token)}
           />
+        ) : currentPage === 'messages' ? (
+          <Messages
+            currentUser={currentUser}
+            initialConversationId={activeConversationId}
+            onRequireAuth={() => openAuth('login')}
+            onUnauthorized={handleSessionExpired}
+            onUnreadCountChange={setUnreadMessages}
+            onViewProduct={handleViewProduct}
+          />
         ) : currentPage === 'wallet' ? (
           <Wallet
             currentUser={currentUser}
+            balanceHidden={balanceHidden}
+            onToggleBalanceHidden={toggleBalanceHidden}
             onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
           />
         ) : currentPage === 'profile' ? (
           <Profile
             currentUser={currentUser}
+            balanceHidden={balanceHidden}
             onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
             onLogout={handleLogout}
@@ -1044,6 +1262,21 @@ function App() {
               chargerOffres()
               chargerSolde(currentUser?.token)
             }}
+            onContactOffer={handleContactOffer}
+            onEditOffer={(offre) =>
+              handleStartEditOffer(
+                {
+                  id: offre.idOffre,
+                  name: offre.titre,
+                  price: Number(offre.prix),
+                  category: offre.categorie || 'Accessoires',
+                  condition: offre.etat || 'Bon état',
+                  description: offre.description ?? '',
+                  images: offre.images ?? [],
+                },
+                'profile'
+              )
+            }
           />
         ) : currentPage === 'auth' ? (
           <Auth
@@ -1092,8 +1325,23 @@ function App() {
               setCurrentPage('marketplace')
             }}
             onBuy={handleBuyProduct}
+            onContact={handleContactOffer}
             onRequireAuth={() => openAuth('login')}
             onViewSeller={handleViewSeller}
+            onEdit={(product) =>
+              handleStartEditOffer(
+                {
+                  id: product.id,
+                  name: product.name,
+                  price: product.price,
+                  category: product.category,
+                  condition: product.condition,
+                  description: product.description,
+                  images: product.rawImages ?? [],
+                },
+                'detail'
+              )
+            }
           />
         ) : (
           <section className="marketplace" id="marketplace">

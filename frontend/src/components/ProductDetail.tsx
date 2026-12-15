@@ -3,11 +3,13 @@ import {
   ArrowLeft,
   ChevronRight,
   Coins,
+  MessageCircle,
   User,
   Tag,
   ShoppingCart,
   ShieldCheck,
   Star,
+  Pencil,
 } from 'lucide-react'
 import type { Product } from '../types/Product'
 import type { LoggedUser } from './Auth'
@@ -18,8 +20,10 @@ type ProductDetailProps = {
   currentUser: LoggedUser | null
   onBack: () => void
   onBuy: (productId: number) => Promise<void>
+  onContact: (productId: number) => Promise<void>
   onRequireAuth: () => void
   onViewSeller: (sellerMatricule: number) => void
+  onEdit?: (product: Product) => void
 }
 
 function ProductDetail({
@@ -27,10 +31,13 @@ function ProductDetail({
   currentUser,
   onBack,
   onBuy,
+  onContact,
   onRequireAuth,
   onViewSeller,
+  onEdit,
 }: ProductDetailProps) {
   const [buying, setBuying] = useState(false)
+  const [contacting, setContacting] = useState(false)
   const [error, setError] = useState('')
 
   const isOwnOffer =
@@ -55,6 +62,26 @@ function ProductDetail({
       )
     } finally {
       setBuying(false)
+    }
+  }
+
+  async function handleContactClick() {
+    if (!currentUser) {
+      onRequireAuth()
+      return
+    }
+    setError('')
+    setContacting(true)
+    try {
+      await onContact(product.id)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Impossible d'ouvrir la conversation."
+      )
+    } finally {
+      setContacting(false)
     }
   }
 
@@ -162,24 +189,49 @@ function ProductDetail({
           )}
 
           {isOwnOffer ? (
-            <button type="button" className="buy-button" disabled>
-              <ShoppingCart size={22} />
-              C'est votre annonce
-            </button>
+            onEdit ? (
+              <button
+                type="button"
+                className="buy-button"
+                onClick={() => onEdit(product)}
+              >
+                <Pencil size={20} />
+                Modifier mon annonce
+              </button>
+            ) : (
+              <button type="button" className="buy-button" disabled>
+                <ShoppingCart size={22} />
+                C'est votre annonce
+              </button>
+            )
           ) : (
-            <button
-              type="button"
-              className="buy-button"
-              disabled={buying}
-              onClick={handleBuyClick}
-            >
-              <ShoppingCart size={22} />
-              {!currentUser
-                ? 'Se connecter pour acheter'
-                : buying
-                  ? 'Placement en séquestre...'
-                  : `Réserver pour ${product.price} STK (séquestre)`}
-            </button>
+            <div className="detail-cta-group">
+              <button
+                type="button"
+                className="buy-button"
+                disabled={buying || contacting}
+                onClick={handleBuyClick}
+              >
+                <ShoppingCart size={22} />
+                {!currentUser
+                  ? 'Se connecter pour acheter'
+                  : buying
+                    ? 'Placement en séquestre...'
+                    : `Réserver pour ${product.price} STK (séquestre)`}
+              </button>
+
+              {currentUser && (
+                <button
+                  type="button"
+                  className="contact-seller-button"
+                  disabled={buying || contacting}
+                  onClick={handleContactClick}
+                >
+                  <MessageCircle size={20} />
+                  {contacting ? 'Ouverture...' : 'Contacter le vendeur'}
+                </button>
+              )}
+            </div>
           )}
 
           {!isOwnOffer && (
