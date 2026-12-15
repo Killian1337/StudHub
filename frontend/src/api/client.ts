@@ -118,6 +118,17 @@ export type BackendMessage = {
   lu: boolean
 }
 
+export type BackendNotification = {
+  idNotification: number
+  idDestinataire: number
+  type: string
+  titre: string
+  message: string
+  ciblePage: string | null
+  lu: boolean
+  dateCreation: string
+}
+
 export type BackendMatiere = {
   idMatiere: number
   nomMatiere: string
@@ -150,6 +161,8 @@ export type BackendSeanceTutorat = {
   idMatiere: number
   idTuteur: number
   idEtudiant: number | null
+  tuteurNomAffiche?: string | null
+  etudiantNomAffiche?: string | null
 }
 
 export type BackendCours = {

@@ -27,8 +27,7 @@ public class MouvementTokenRepository {
     }
 
     private static String formaterPortefeuille(String type, String prenom, String nom, Integer matricule) {
-        if ("BANQUE".equals(type)) return "Banque StudHub";
-        if ("SEQUESTRE".equals(type)) return "Séquestre StudHub";
+        if ("BANQUE".equals(type) || "SEQUESTRE".equals(type)) return "StudHub";
         return Utilisateur.nomAffiche(prenom, nom, matricule);
     }
 
@@ -39,9 +38,9 @@ public class MouvementTokenRepository {
             case "TUTORAT_BLOQUE", "TUTORAT", "TUTORAT_REMBOURSE" -> "Tutorat";
             case "ACHAT_COURS", "RECOMPENSE_COURS" -> "Cours";
             case "REPONSE_ACCEPTEE" -> "Forum";
-            case "COMMISSION" -> "Commission";
+            case "COMMISSION" -> "Taxe";
             case "EROSION" -> "Érosion";
-            case "DOTATION_INITIALE", "GENESIS" -> "Banque";
+            case "DOTATION_INITIALE", "GENESIS" -> "Bienvenue";
             default -> "Autre";
         };
     }
@@ -52,10 +51,10 @@ public class MouvementTokenRepository {
             "  m.id_portefeuille_emetteur, m.id_portefeuille_destinataire, " +
             "  pe.type AS emetteur_type, ue.prenom AS emetteur_prenom, ue.nom AS emetteur_nom, ue.id_matricule_ecam AS emetteur_mat, " +
             "  pd.type AS dest_type, ud.prenom AS dest_prenom, ud.nom AS dest_nom, ud.id_matricule_ecam AS dest_mat, " +
-            "  o.titre AS offre_titre, " +
+            "  o.titre AS offre_titre, tx.montant AS tx_montant, " +
             "  uv.prenom AS vendeur_prenom, uv.nom AS vendeur_nom, uv.id_matricule_ecam AS vendeur_mat, " +
             "  ua.prenom AS acheteur_prenom, ua.nom AS acheteur_nom, ua.id_matricule_ecam AS acheteur_mat, " +
-            "  s.description AS seance_desc, mat.nom_matiere AS seance_matiere, " +
+            "  s.description AS seance_desc, s.prix_seance AS seance_prix, mat.nom_matiere AS seance_matiere, " +
             "  ut.prenom AS tuteur_prenom, ut.nom AS tuteur_nom, ut.id_matricule_ecam AS tuteur_mat, " +
             "  us.prenom AS etudiant_prenom, us.nom AS etudiant_nom, us.id_matricule_ecam AS etudiant_mat " +
             "FROM \"Mouvement_token\" m " +
@@ -93,6 +92,7 @@ public class MouvementTokenRepository {
                 String seanceMatiere = rs.getString("seance_matiere");
                 String seanceDesc = rs.getString("seance_desc");
 
+                int montant = rs.getInt("montant");
                 if (offreTitre != null) {
                     boolean estEntree = idDest != null && idDest == idPortefeuille;
                     String autrePartie = estEntree
@@ -102,6 +102,10 @@ public class MouvementTokenRepository {
                         autrePartie = Utilisateur.nomAffiche(rs.getString("vendeur_prenom"), rs.getString("vendeur_nom"), (Integer) rs.getObject("vendeur_mat"));
                     }
                     detail = "Article : " + offreTitre + " · avec " + autrePartie;
+                    Integer txMontant = (Integer) rs.getObject("tx_montant");
+                    if ("MARKETPLACE".equals(motif) && estEntree && txMontant != null && txMontant > montant) {
+                        detail += " (taxe 5 % : -" + (txMontant - montant) + " STK)";
+                    }
                 } else if (seanceMatiere != null || seanceDesc != null) {
                     String sujet = seanceMatiere != null ? seanceMatiere : "Séance";
                     if (seanceDesc != null && !seanceDesc.isBlank()) {
@@ -112,20 +116,24 @@ public class MouvementTokenRepository {
                         ? Utilisateur.nomAffiche(rs.getString("etudiant_prenom"), rs.getString("etudiant_nom"), (Integer) rs.getObject("etudiant_mat"))
                         : Utilisateur.nomAffiche(rs.getString("tuteur_prenom"), rs.getString("tuteur_nom"), (Integer) rs.getObject("tuteur_mat"));
                     detail = "Tutorat " + sujet + " · avec " + autrePartie;
+                    Integer seancePrix = (Integer) rs.getObject("seance_prix");
+                    if ("TUTORAT".equals(motif) && estEntree && seancePrix != null && seancePrix > montant) {
+                        detail += " (taxe 5 % : -" + (seancePrix - montant) + " STK)";
+                    }
                 } else {
                     detail = switch (motif) {
-                        case "DOTATION_INITIALE" -> "Dotation de bienvenue ECAM";
+                        case "DOTATION_INITIALE" -> "Bonus de bienvenue StudHub";
                         case "REPONSE_ACCEPTEE" -> "Récompense pour réponse acceptée sur le forum";
                         case "RECOMPENSE_COURS" -> "Récompense qualité (3 votes positifs)";
-                        case "EROSION" -> "Prélèvement mensuel automatique (2 %)";
-                        case "COMMISSION" -> "Commission plateforme StudHub (5 %)";
+                        case "EROSION" -> "Érosion mensuelle automatique (2 %)";
+                        case "COMMISSION" -> "Taxe de transaction (5 %)";
                         default -> null;
                     };
                 }
 
                 return new MouvementToken(
                     rs.getInt("id_mouvement"),
-                    rs.getInt("montant"),
+                    montant,
                     motif,
                     rs.getTimestamp("date_mouvement").toLocalDateTime(),
                     rs.getString("statut"),

@@ -50,6 +50,7 @@ import ProductDetail from './components/ProductDetail'
 import ProductCard from './components/ProductCard'
 import SellerProfile from './components/SellerProfile'
 import BalanceToggleButton from './components/BalanceToggleButton'
+import NotificationBell from './components/NotificationBell'
 import './App.css'
 
 function mapOffreToProduct(offre: BackendOffre): Product {
@@ -591,8 +592,8 @@ function App() {
 
       setStatusBanner(
         boughtName
-          ? `Achat réservé pour « ${boughtName} » ! Vos STK sont placés en séquestre : validez la remise dans Mon profil lors de la rencontre.`
-          : 'Achat réservé ! Vos STK sont placés en séquestre jusqu’à la double validation.'
+          ? `Achat réservé pour « ${boughtName} » ! Confirmez la remise dans Mon profil lors de la rencontre.`
+          : 'Achat réservé ! Confirmez la remise dans Mon profil lors de la rencontre.'
       )
 
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -695,6 +696,12 @@ function App() {
                   <span className="navbar-unread-dot">{unreadMessages}</span>
                 )}
               </button>
+
+              <NotificationBell
+                currentUser={currentUser}
+                onNavigate={(page) => navigateTo(page)}
+                onUnauthorized={handleSessionExpired}
+              />
 
               <div className="navbar-wallet-group">
                 <button

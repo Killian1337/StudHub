@@ -12,6 +12,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.studhub.backend.economy.TokenService;
+import com.studhub.backend.notification.NotificationService;
 import com.studhub.backend.utilisateur.Utilisateur;
 import com.studhub.backend.utilisateur.UtilisateurRepository;
 
@@ -29,16 +30,19 @@ public class MarketplaceService {
     private final UtilisateurRepository utilisateurRepo;
     private final TokenService tokenService;
     private final StockageImageService stockageImage;
+    private final NotificationService notificationService;
 
     public MarketplaceService(OffreRepository offreRepo, TransactionRepository transactionRepo,
                               AvisRepository avisRepo, UtilisateurRepository utilisateurRepo,
-                              TokenService tokenService, StockageImageService stockageImage) {
+                              TokenService tokenService, StockageImageService stockageImage,
+                              NotificationService notificationService) {
         this.offreRepo = offreRepo;
         this.transactionRepo = transactionRepo;
         this.avisRepo = avisRepo;
         this.utilisateurRepo = utilisateurRepo;
         this.tokenService = tokenService;
         this.stockageImage = stockageImage;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -64,6 +68,12 @@ public class MarketplaceService {
         // Si le solde est insuffisant, l'exception rollback aussi le marquage et la transaction.
         int idTransaction = transactionRepo.enregistrer(idOffre, matriculeAcheteur, offre.prix(), "EN_SEQUESTRE");
         tokenService.bloquerMarketplace(acheteur.idPortefeuille(), offre.prix(), idTransaction);
+        notificationService.notifier(
+            offre.idMatriculeEcam(),
+            "MARKETPLACE",
+            "Nouvelle réservation",
+            acheteur.nomAffiche() + " a réservé « " + offre.titre() + " » (" + offre.prix() + " STK). Confirmez la remise dans Mon profil lors de la rencontre.",
+            "profile");
         return idTransaction;
     }
 
@@ -99,9 +109,29 @@ public class MarketplaceService {
             Utilisateur vendeur = utilisateurRepo.trouverParMatricule(tx.idVendeur())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vendeur introuvable"));
             tokenService.libererMarketplace(idTransaction, vendeur.idPortefeuille());
-            return "Remise confirmée par les deux parties : les tokens ont été versés au vendeur";
+            notificationService.notifier(
+                tx.idVendeur(),
+                "MARKETPLACE",
+                "Vente finalisée",
+                "La remise de « " + tx.titreOffre() + " » est confirmée par les deux parties. Votre paiement a été versé.",
+                "wallet");
+            notificationService.notifier(
+                tx.idMatriculeEcam(),
+                "MARKETPLACE",
+                "Achat finalisé",
+                "Votre achat « " + tx.titreOffre() + " » est confirmé. Vous pouvez maintenant noter le vendeur dans Mon profil.",
+                "profile");
+            return "Remise confirmée par les deux parties : le paiement a été versé au vendeur";
         }
 
+        int destinataire = estAcheteur ? tx.idVendeur() : tx.idMatriculeEcam();
+        String auteur = estAcheteur ? tx.acheteurNomAffiche() : tx.vendeurNomAffiche();
+        notificationService.notifier(
+            destinataire,
+            "MARKETPLACE",
+            "Remise confirmée",
+            auteur + " a confirmé la remise de « " + tx.titreOffre() + " ». Confirmez à votre tour dans Mon profil.",
+            "profile");
         return "Votre validation est enregistrée : en attente de la confirmation de l'autre partie";
     }
 
@@ -129,7 +159,15 @@ public class MarketplaceService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Acheteur introuvable"));
         tokenService.rembourserMarketplace(idTransaction, acheteur.idPortefeuille());
         offreRepo.marquerDisponible(tx.idOffre());
-        return "Transaction annulée : les tokens en séquestre ont été remboursés et l'annonce remise en ligne";
+        int destinataire = estAcheteur ? tx.idVendeur() : tx.idMatriculeEcam();
+        String auteur = estAcheteur ? tx.acheteurNomAffiche() : tx.vendeurNomAffiche();
+        notificationService.notifier(
+            destinataire,
+            "MARKETPLACE",
+            "Transaction annulée",
+            auteur + " a annulé la transaction pour « " + tx.titreOffre() + " ».",
+            "profile");
+        return "Transaction annulée : l'acheteur a été remboursé et l'annonce a été remise en ligne";
     }
 
     /**
@@ -166,6 +204,12 @@ public class MarketplaceService {
         if (!avisRepo.creer(idTransaction, matriculeDemandeur, offre.idMatriculeEcam(), note, commNettoye)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Vous avez déjà noté cette transaction");
         }
+        notificationService.notifier(
+            offre.idMatriculeEcam(),
+            "AVIS",
+            "Nouvel avis reçu",
+            tx.acheteurNomAffiche() + " vous a attribué " + note + "/5 pour « " + offre.titre() + " ».",
+            "profile");
     }
 
     private static ChampsOffre validerChampsOffre(String titre, String description, int prix) {

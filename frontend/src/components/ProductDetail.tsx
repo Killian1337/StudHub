@@ -216,8 +216,8 @@ function ProductDetail({
                 {!currentUser
                   ? 'Se connecter pour acheter'
                   : buying
-                    ? 'Placement en séquestre...'
-                    : `Réserver pour ${product.price} STK (séquestre)`}
+                    ? 'Réservation...'
+                    : `Réserver pour ${product.price} STK`}
               </button>
 
               {currentUser && (
@@ -238,10 +238,10 @@ function ProductDetail({
             <div className="escrow-info-box">
               <ShieldCheck size={18} />
               <p>
-                <strong>Paiement sécurisé par séquestre :</strong> vos STK
-                sont bloqués par la plateforme et versés au vendeur uniquement
-                lorsque <strong>vous et le vendeur</strong> validez la remise
-                lors de la rencontre (depuis <em>Mon profil</em>).
+                <strong>Paiement protégé :</strong> vos STK sont mis de côté
+                lors de la réservation et versés au vendeur uniquement lorsque{' '}
+                <strong>vous et le vendeur</strong> confirmez la remise lors de
+                la rencontre (depuis <em>Mon profil</em>).
               </p>
             </div>
           )}

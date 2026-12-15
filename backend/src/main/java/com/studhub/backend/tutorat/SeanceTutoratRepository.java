@@ -8,23 +8,46 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import com.studhub.backend.utilisateur.Utilisateur;
+
 @Repository
 public class SeanceTutoratRepository {
+
+    private static final String SELECT_SEANCE =
+        "SELECT s.id_seance, s.description, s.prix_seance, s.statut_seance, " +
+        "s.date_heure, s.duree_seance, s.id_matiere, s.id_tuteur, s.id_etudiant, " +
+        "ut.prenom AS tuteur_prenom, ut.nom AS tuteur_nom, " +
+        "ue.prenom AS etudiant_prenom, ue.nom AS etudiant_nom " +
+        "FROM \"Seance_tutorat\" s " +
+        "JOIN \"Utilisateur\" ut ON ut.id_matricule_ecam = s.id_tuteur " +
+        "LEFT JOIN \"Utilisateur\" ue ON ue.id_matricule_ecam = s.id_etudiant ";
 
     private final JdbcTemplate jdbc;
 
     public SeanceTutoratRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    private static final RowMapper<SeanceTutorat> MAPPER = (rs, n) -> new SeanceTutorat(
-        rs.getInt("id_seance"),
-        rs.getString("description"),
-        rs.getInt("prix_seance"),
-        rs.getString("statut_seance"),
-        rs.getTimestamp("date_heure").toLocalDateTime(),
-        rs.getInt("duree_seance"),
-        rs.getInt("id_matiere"),
-        rs.getInt("id_tuteur"),
-        (Integer) rs.getObject("id_etudiant"));
+    private static final RowMapper<SeanceTutorat> MAPPER = (rs, n) -> {
+        int idTuteur = rs.getInt("id_tuteur");
+        Integer idEtudiant = (Integer) rs.getObject("id_etudiant");
+        String tuteurNom = Utilisateur.nomAffiche(
+            rs.getString("tuteur_prenom"), rs.getString("tuteur_nom"), idTuteur);
+        String etudiantNom = idEtudiant == null
+            ? null
+            : Utilisateur.nomAffiche(
+                rs.getString("etudiant_prenom"), rs.getString("etudiant_nom"), idEtudiant);
+        return new SeanceTutorat(
+            rs.getInt("id_seance"),
+            rs.getString("description"),
+            rs.getInt("prix_seance"),
+            rs.getString("statut_seance"),
+            rs.getTimestamp("date_heure").toLocalDateTime(),
+            rs.getInt("duree_seance"),
+            rs.getInt("id_matiere"),
+            idTuteur,
+            idEtudiant,
+            tuteurNom,
+            etudiantNom);
+    };
 
     public int creer(SeanceRequest r, int matriculeTuteur) {
         return jdbc.queryForObject(
@@ -36,24 +59,24 @@ public class SeanceTutoratRepository {
 
     public List<SeanceTutorat> listerDisponibles() {
         return jdbc.query(
-            "SELECT * FROM \"Seance_tutorat\" WHERE statut_seance = 'DISPONIBLE' AND date_heure > now() " +
-            "ORDER BY date_heure", MAPPER);
+            SELECT_SEANCE + "WHERE s.statut_seance = 'DISPONIBLE' AND s.date_heure > now() " +
+            "ORDER BY s.date_heure", MAPPER);
     }
 
     public List<SeanceTutorat> listerDisponiblesParMatiere(int idMatiere) {
         return jdbc.query(
-            "SELECT * FROM \"Seance_tutorat\" WHERE statut_seance = 'DISPONIBLE' AND date_heure > now() " +
-            "AND id_matiere = ? ORDER BY date_heure", MAPPER, idMatiere);
+            SELECT_SEANCE + "WHERE s.statut_seance = 'DISPONIBLE' AND s.date_heure > now() " +
+            "AND s.id_matiere = ? ORDER BY s.date_heure", MAPPER, idMatiere);
     }
 
     public List<SeanceTutorat> listerParUtilisateur(int matricule) {
         return jdbc.query(
-            "SELECT * FROM \"Seance_tutorat\" WHERE id_tuteur = ? OR id_etudiant = ? ORDER BY date_heure DESC",
+            SELECT_SEANCE + "WHERE s.id_tuteur = ? OR s.id_etudiant = ? ORDER BY s.date_heure DESC",
             MAPPER, matricule, matricule);
     }
 
     public Optional<SeanceTutorat> trouverParId(int id) {
-        return jdbc.query("SELECT * FROM \"Seance_tutorat\" WHERE id_seance = ?", MAPPER, id)
+        return jdbc.query(SELECT_SEANCE + "WHERE s.id_seance = ?", MAPPER, id)
             .stream().findFirst();
     }
 

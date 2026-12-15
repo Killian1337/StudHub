@@ -21,6 +21,11 @@ import {
   type BackendMatiere,
   type BackendSeanceTutorat,
 } from '../api/client'
+import {
+  confirmationActionTutorat,
+  libelleStatutTutorat,
+  type TutoratAction,
+} from '../utils/tutorat'
 import type { LoggedUser } from './Auth'
 
 type TutoratProps = {
@@ -28,23 +33,6 @@ type TutoratProps = {
   onRequireAuth: () => void
   onUnauthorized: () => void
   onBalanceChanged: () => void
-}
-
-function libelleStatut(statut: string): string {
-  switch (statut) {
-    case 'DISPONIBLE':
-      return 'Disponible'
-    case 'RESERVEE':
-      return 'Réservée'
-    case 'TERMINEE':
-      return 'En attente de validation'
-    case 'VALIDEE':
-      return 'Validée et payée'
-    case 'ANNULEE':
-      return 'Annulée'
-    default:
-      return statut
-  }
 }
 
 function Tutorat({
@@ -227,28 +215,11 @@ function Tutorat({
 
   async function runAction(
     seance: BackendSeanceTutorat,
-    action: 'reserver' | 'terminer' | 'valider' | 'annuler'
+    action: TutoratAction
   ) {
     if (!currentUser?.token || busyId !== null) return
 
-    const confirmations = {
-      reserver:
-        `Voulez-vous réserver cette séance pour ${seance.prixSeance} STK ? ` +
-        'Les STK seront bloqués jusqu’à la validation de la séance.',
-
-      terminer:
-        'Confirmez-vous que cette séance de tutorat est terminée ?',
-
-      valider:
-        `Confirmez-vous la séance et le versement des ${seance.prixSeance} STK au tuteur ?`,
-
-      annuler:
-        seance.statutSeance === 'RESERVEE'
-          ? 'Voulez-vous annuler cette réservation ? Les STK placés en séquestre seront remboursés selon les règles du serveur.'
-          : 'Voulez-vous vraiment annuler cette séance ?',
-    }
-
-    if (!window.confirm(confirmations[action])) return
+    if (!window.confirm(confirmationActionTutorat(seance, action))) return
 
     setError('')
     setStatusMessage('')
@@ -324,7 +295,9 @@ function Tutorat({
 
       const matchesSearch =
         (s.description ?? '').toLowerCase().includes(query) ||
-        nomMatiere(s.idMatiere).toLowerCase().includes(query)
+        nomMatiere(s.idMatiere).toLowerCase().includes(query) ||
+        (s.tuteurNomAffiche ?? '').toLowerCase().includes(query) ||
+        (s.etudiantNomAffiche ?? '').toLowerCase().includes(query)
 
       const matchesMatiere =
         !filterMatiere ||
@@ -400,12 +373,12 @@ function Tutorat({
         <ShieldCheck size={30} />
 
         <div>
-          <strong>Paiement sécurisé par séquestre</strong>
+          <strong>Paiement protégé</strong>
 
           <p>
-            Vos STK sont bloqués lors de la réservation.
-            Le tuteur reçoit son paiement uniquement après
-            votre validation de la séance.
+            Vos STK sont mis de côté lors de la réservation.
+            Le tuteur reçoit son paiement uniquement lorsque
+            vous confirmez la séance.
           </p>
         </div>
       </div>
@@ -714,6 +687,12 @@ function Tutorat({
             const busy = busyId !== null
             const actionEnCours = busyId === s.idSeance
 
+            const tuteurNom =
+              s.tuteurNomAffiche || `Étudiant #${s.idTuteur}`
+            const etudiantNom =
+              s.etudiantNomAffiche ||
+              (s.idEtudiant !== null ? `Étudiant #${s.idEtudiant}` : null)
+
             return (
               <article
                 className="module-card tutorat-card"
@@ -734,7 +713,7 @@ function Tutorat({
                           : 'status-escrow'
                     }`}
                   >
-                    {libelleStatut(s.statutSeance)}
+                    {libelleStatutTutorat(s.statutSeance)}
                   </span>
                 </div>
 
@@ -750,10 +729,12 @@ function Tutorat({
 
                     <p>
                       {estTuteur
-                        ? 'Vous êtes le tuteur'
+                        ? etudiantNom
+                          ? `Vous êtes le tuteur · Étudiant : ${etudiantNom}`
+                          : 'Vous êtes le tuteur'
                         : estEtudiant
-                          ? 'Vous êtes inscrit'
-                          : `Tuteur #${s.idTuteur}`}
+                          ? `Vous êtes inscrit · Tuteur : ${tuteurNom}`
+                          : `Tuteur : ${tuteurNom}`}
                     </p>
                   </div>
                 </div>
@@ -783,7 +764,7 @@ function Tutorat({
                 {s.statutSeance === 'RESERVEE' && (
                   <div className="tutorat-notice">
                     <ShieldCheck size={18} />
-                    Les STK sont actuellement en séquestre.
+                    Paiement mis de côté jusqu'à la fin de la séance.
                   </div>
                 )}
 

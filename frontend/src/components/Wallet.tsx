@@ -36,19 +36,17 @@ const EROSION_RATE_PERCENT = 2
 function libelleMotif(motif: string, incoming: boolean): string {
   switch (motif) {
     case 'DOTATION_INITIALE':
-      return 'Dotation initiale'
+      return 'Bonus de bienvenue'
     case 'ACHAT_OFFRE':
       return incoming ? 'Vente marketplace' : 'Achat marketplace'
     case 'MARKETPLACE_BLOQUE':
-      return 'Séquestre marketplace'
+      return 'Achat marketplace (réservé)'
     case 'MARKETPLACE':
-      return incoming
-        ? 'Vente marketplace (séquestre libéré)'
-        : 'Achat marketplace'
+      return incoming ? 'Vente marketplace reçue' : 'Achat marketplace'
     case 'MARKETPLACE_REMBOURSE':
-      return 'Remboursement marketplace'
+      return 'Remboursement achat'
     case 'COMMISSION':
-      return 'Commission plateforme'
+      return 'Taxe de transaction (5 %)'
     case 'ACHAT_COURS':
       return incoming ? 'Vente de cours' : 'Achat de cours'
     case 'RECOMPENSE_COURS':
@@ -56,16 +54,41 @@ function libelleMotif(motif: string, incoming: boolean): string {
     case 'REPONSE_ACCEPTEE':
       return 'Réponse forum acceptée'
     case 'TUTORAT_BLOQUE':
-      return 'Séquestre tutorat'
+      return 'Réservation de tutorat'
     case 'TUTORAT':
-      return incoming ? 'Paiement tutorat reçu' : 'Paiement tutorat'
+      return incoming ? 'Séance de tutorat payée' : 'Paiement tutorat'
     case 'TUTORAT_REMBOURSE':
       return 'Remboursement tutorat'
     case 'EROSION':
-      return 'Érosion mensuelle'
+      return 'Érosion mensuelle (2 %)'
     default:
       return motif
   }
+}
+
+function libelleStatutMouvement(statut: string): string {
+  switch (statut) {
+    case 'VALIDE':
+      return 'Effectué'
+    case 'EN_ATTENTE':
+      return 'En attente'
+    case 'ANNULE':
+    case 'ANNULEE':
+      return 'Annulé'
+    default:
+      return statut
+  }
+}
+
+function estPortefeuilleInterne(nom?: string | null): boolean {
+  if (!nom) return true
+  const lower = nom.toLowerCase()
+  return (
+    lower === 'studhub' ||
+    lower.includes('banque') ||
+    lower.includes('séquestre') ||
+    lower.includes('sequestre')
+  )
 }
 
 function Wallet({
@@ -567,11 +590,14 @@ function Wallet({
                       )}
 
                       <p className="transaction-ledger-flow">
-                        {mouvement.emetteurNom && mouvement.destinataireNom
+                        {mouvement.emetteurNom &&
+                        mouvement.destinataireNom &&
+                        !estPortefeuilleInterne(mouvement.emetteurNom) &&
+                        !estPortefeuilleInterne(mouvement.destinataireNom)
                           ? `${mouvement.emetteurNom} → ${mouvement.destinataireNom} · `
                           : ''}
                         {formatDateFr(mouvement.dateMouvement)} ·{' '}
-                        {mouvement.statut}
+                        {libelleStatutMouvement(mouvement.statut)}
                       </p>
                     </div>
                   </div>

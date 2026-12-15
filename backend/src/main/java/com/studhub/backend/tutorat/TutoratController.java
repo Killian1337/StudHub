@@ -55,7 +55,7 @@ public class TutoratController {
     @PostMapping("/seances/{id}/reserver")
     public String reserver(@PathVariable int id, @AuthenticationPrincipal Jwt jwt) {
         service.reserver(matricule(jwt), id);
-        return "Séance réservée, tokens placés en séquestre";
+        return "Séance réservée ! Le paiement sera versé au tuteur après validation.";
     }
 
     @PostMapping("/seances/{id}/terminer")

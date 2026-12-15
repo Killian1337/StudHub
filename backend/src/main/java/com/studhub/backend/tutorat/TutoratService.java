@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.studhub.backend.economy.TokenService;
+import com.studhub.backend.notification.NotificationService;
 import com.studhub.backend.utilisateur.Utilisateur;
 import com.studhub.backend.utilisateur.UtilisateurRepository;
 
@@ -17,12 +18,14 @@ public class TutoratService {
     private final SeanceTutoratRepository seanceRepo;
     private final UtilisateurRepository utilisateurRepo;
     private final TokenService tokenService;
+    private final NotificationService notificationService;
 
     public TutoratService(SeanceTutoratRepository seanceRepo, UtilisateurRepository utilisateurRepo,
-                          TokenService tokenService) {
+                          TokenService tokenService, NotificationService notificationService) {
         this.seanceRepo = seanceRepo;
         this.utilisateurRepo = utilisateurRepo;
         this.tokenService = tokenService;
+        this.notificationService = notificationService;
     }
 
     private SeanceTutorat seance(int id) {
@@ -64,6 +67,12 @@ public class TutoratService {
         }
         // Si le solde est insuffisant, l'exception annule aussi la réservation ci-dessus
         tokenService.bloquer(etudiant.idPortefeuille(), s.prixSeance(), idSeance);
+        notificationService.notifier(
+            s.idTuteur(),
+            "TUTORAT",
+            "Séance réservée",
+            etudiant.nomAffiche() + " a réservé votre séance (" + s.prixSeance() + " STK). Suivez-la dans Mon profil.",
+            "profile");
     }
 
     @Transactional
@@ -74,6 +83,14 @@ public class TutoratService {
         }
         if (!seanceRepo.changerStatut(idSeance, "RESERVEE", "TERMINEE")) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La séance doit être réservée pour être terminée");
+        }
+        if (s.idEtudiant() != null) {
+            notificationService.notifier(
+                s.idEtudiant(),
+                "TUTORAT",
+                "Séance à confirmer",
+                s.tuteurNomAffiche() + " a marqué la séance comme terminée. Confirmez-la dans Mon profil.",
+                "profile");
         }
     }
 
@@ -88,6 +105,13 @@ public class TutoratService {
         }
         Utilisateur tuteur = utilisateur(s.idTuteur());
         tokenService.liberer(idSeance, tuteur.idPortefeuille());
+        String nomEtudiant = s.etudiantNomAffiche() != null ? s.etudiantNomAffiche() : "L'étudiant";
+        notificationService.notifier(
+            s.idTuteur(),
+            "TUTORAT",
+            "Séance validée",
+            nomEtudiant + " a confirmé la séance. Votre paiement a été versé sur votre portefeuille.",
+            "wallet");
     }
 
     @Transactional
@@ -112,6 +136,14 @@ public class TutoratService {
             }
             Utilisateur etudiant = utilisateur(s.idEtudiant());
             tokenService.rembourser(idSeance, etudiant.idPortefeuille());
+            int destinataire = estTuteur ? s.idEtudiant() : s.idTuteur();
+            String auteur = estTuteur ? s.tuteurNomAffiche() : etudiant.nomAffiche();
+            notificationService.notifier(
+                destinataire,
+                "TUTORAT",
+                "Séance annulée",
+                auteur + " a annulé la séance de tutorat" + (estTuteur ? " (vous avez été remboursé)." : "."),
+                "profile");
         } else {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette séance ne peut plus être annulée");
         }
