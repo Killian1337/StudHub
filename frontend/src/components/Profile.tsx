@@ -255,7 +255,7 @@ function Profile({
   ) {
     if (!currentUser?.token || busyTxId !== null) return
     const confirmed = window.confirm(
-      `Annuler la transaction pour « ${titre} » ? Les tokens en séquestre seront remboursés à l'acheteur et l'annonce remise en ligne.`
+      `Annuler la transaction pour « ${titre} » ? Les STK en séquestre seront remboursés à l'acheteur et l'annonce remise en ligne.`
     )
     if (!confirmed) return
 
@@ -273,7 +273,7 @@ function Profile({
       setActionMessage(
         typeof msg === 'string' && msg
           ? msg
-          : 'Transaction annulée et tokens remboursés.'
+          : 'Transaction annulée et STK remboursés.'
       )
       await chargerDonnees()
       onMarketplaceChanged()
@@ -495,7 +495,7 @@ function Profile({
 
               <div>
                 <strong>Solde disponible</strong>
-                <p>{solde !== null ? `${solde} tokens` : '—'}</p>
+                <p>{solde !== null ? `${solde} STK` : '—'}</p>
               </div>
             </div>
           </div>
@@ -504,7 +504,7 @@ function Profile({
             <div className="profile-stat">
               <Wallet size={26} />
               <strong>{solde ?? '—'}</strong>
-              <span>Tokens disponibles</span>
+              <span>STK disponibles</span>
             </div>
 
             <div className="profile-stat">

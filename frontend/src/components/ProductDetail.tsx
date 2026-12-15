@@ -85,7 +85,7 @@ function ProductDetail({
 
           <p className="detail-price">
             <Coins size={30} />
-            {product.price} tokens
+            {product.price} STK
           </p>
 
           <div className="detail-attributes">
@@ -178,7 +178,7 @@ function ProductDetail({
                 ? 'Se connecter pour acheter'
                 : buying
                   ? 'Placement en séquestre...'
-                  : `Réserver pour ${product.price} tokens (séquestre)`}
+                  : `Réserver pour ${product.price} STK (séquestre)`}
             </button>
           )}
 
@@ -186,7 +186,7 @@ function ProductDetail({
             <div className="escrow-info-box">
               <ShieldCheck size={18} />
               <p>
-                <strong>Paiement sécurisé par séquestre :</strong> vos tokens
+                <strong>Paiement sécurisé par séquestre :</strong> vos STK
                 sont bloqués par la plateforme et versés au vendeur uniquement
                 lorsque <strong>vous et le vendeur</strong> validez la remise
                 lors de la rencontre (depuis <em>Mon profil</em>).

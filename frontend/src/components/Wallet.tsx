@@ -241,7 +241,7 @@ function Wallet({
           <h2>Mon portefeuille</h2>
 
           <p>
-            Gérez vos tokens et consultez vos transactions StudHub.
+            Gérez vos STK et consultez vos transactions StudHub.
           </p>
         </div>
 
@@ -288,7 +288,7 @@ function Wallet({
             <h3>{solde ?? '—'} STK</h3>
 
             <span className="wallet-balance-caption">
-              Tokens utilisables sur StudHub
+              STK utilisables sur StudHub
             </span>
           </div>
 
@@ -298,7 +298,7 @@ function Wallet({
                 <ArrowDownLeft size={25} />
               </div>
 
-              <span>Entrées de tokens</span>
+              <span>Entrées de STK</span>
 
               <strong className="wallet-received">
                 +{totalReceived} STK
@@ -310,7 +310,7 @@ function Wallet({
                 <ArrowUpRight size={25} />
               </div>
 
-              <span>Sorties de tokens</span>
+              <span>Sorties de STK</span>
 
               <strong className="wallet-spent">
                 -{totalSpent} STK
@@ -335,7 +335,7 @@ function Wallet({
           <div className="erosion-card">
             <div className="erosion-heading">
               <TrendingDown size={26} />
-              <h3>Érosion des tokens</h3>
+              <h3>Érosion des STK</h3>
             </div>
 
             <small>
@@ -388,7 +388,7 @@ function Wallet({
               <p>
                 L'érosion prélève chaque mois
                 {' '}{EROSION_RATE_PERCENT} % de votre solde
-                afin d'encourager la circulation des tokens
+                afin d'encourager la circulation des STK
                 au sein de la communauté StudHub.
                 Cette estimation suppose que votre solde
                 reste inchangé.

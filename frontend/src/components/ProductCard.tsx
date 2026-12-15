@@ -60,7 +60,7 @@ function ProductCard({
         <div className="product-footer">
           <p className="product-price">
             <Coins size={20} />
-            {price} tokens
+            {price} STK
           </p>
 
           <button

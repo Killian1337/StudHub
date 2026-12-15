@@ -268,7 +268,7 @@ function SellForm({ onSubmit, onCancel }: SellFormProps) {
 
         <label htmlFor="sell-price" className="sell-price-label">
           <Coins size={20} />
-          Prix en tokens *
+          Prix en STK *
         </label>
         <input
           id="sell-price"

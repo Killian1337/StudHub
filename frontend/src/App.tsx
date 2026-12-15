@@ -439,8 +439,8 @@ function App() {
 
       setStatusBanner(
         boughtName
-          ? `Achat réservé pour « ${boughtName} » ! Vos tokens sont placés en séquestre : validez la remise dans Mon profil lors de la rencontre.`
-          : 'Achat réservé ! Vos tokens sont placés en séquestre jusqu’à la double validation.'
+          ? `Achat réservé pour « ${boughtName} » ! Vos STK sont placés en séquestre : validez la remise dans Mon profil lors de la rencontre.`
+          : 'Achat réservé ! Vos STK sont placés en séquestre jusqu’à la double validation.'
       )
 
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -731,7 +731,7 @@ function App() {
                 onClick={() => navigateTo('wallet')}
               >
                 <WalletIcon size={19} />
-                <span>Mes tokens</span>
+                <span>Mes STK</span>
                 {userBalance !== null && (
                   <span className="drawer-badge">{userBalance} STK</span>
                 )}
@@ -796,7 +796,7 @@ function App() {
                   <p>
                     Achetez et vendez sur la marketplace, échangez vos fiches
                     de cours ou réservez une séance de tutorat avec vos
-                    StudTokens.
+                    STK.
                   </p>
                 </div>
 
@@ -979,10 +979,10 @@ function App() {
                 </div>
 
                 <div className="guest-token-content">
-                  <h2>Une économie basée sur les tokens</h2>
+                  <h2>Une économie basée sur les STK</h2>
 
                   <p>
-                    Gagnez des StudTokens en vendant vos articles,
+                    Gagnez des STK en vendant vos articles,
                     en partageant vos connaissances ou en proposant
                     des séances de tutorat. Utilisez-les ensuite
                     au sein de la communauté.

@@ -186,7 +186,7 @@ function Forum({
         token: currentUser.token,
       })
       setStatusMessage(
-        "Réponse acceptée ! L'auteur a reçu +5 tokens de récompense."
+        "Réponse acceptée ! L'auteur a reçu +5 STK de récompense."
       )
       onBalanceChanged()
       await ouvrirPost(selectedPost)
@@ -235,7 +235,7 @@ function Forum({
         <div className="auth-required-card">
           <p>
             Connectez-vous pour poser des questions, aider d'autres étudiants et
-            gagner +5 tokens par réponse acceptée.
+            gagner +5 STK par réponse acceptée.
           </p>
           <button
             type="button"
@@ -378,7 +378,7 @@ function Forum({
         <div>
           <h2>Forum d'entraide</h2>
           <p>
-            Posez vos questions de cours et gagnez +5 tokens lorsqu'une de vos
+            Posez vos questions de cours et gagnez +5 STK lorsqu'une de vos
             réponses est acceptée.
           </p>
         </div>

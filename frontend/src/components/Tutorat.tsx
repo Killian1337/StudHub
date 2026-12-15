@@ -233,18 +233,18 @@ function Tutorat({
 
     const confirmations = {
       reserver:
-        `Voulez-vous réserver cette séance pour ${seance.prixSeance} tokens ? ` +
-        'Les tokens seront bloqués jusqu’à la validation de la séance.',
+        `Voulez-vous réserver cette séance pour ${seance.prixSeance} STK ? ` +
+        'Les STK seront bloqués jusqu’à la validation de la séance.',
 
       terminer:
         'Confirmez-vous que cette séance de tutorat est terminée ?',
 
       valider:
-        `Confirmez-vous la séance et le versement des ${seance.prixSeance} tokens au tuteur ?`,
+        `Confirmez-vous la séance et le versement des ${seance.prixSeance} STK au tuteur ?`,
 
       annuler:
         seance.statutSeance === 'RESERVEE'
-          ? 'Voulez-vous annuler cette réservation ? Les tokens placés en séquestre seront remboursés selon les règles du serveur.'
+          ? 'Voulez-vous annuler cette réservation ? Les STK placés en séquestre seront remboursés selon les règles du serveur.'
           : 'Voulez-vous vraiment annuler cette séance ?',
     }
 
@@ -377,7 +377,7 @@ function Tutorat({
 
           <p>
             Trouvez un tuteur, révisez ensemble ou partagez
-            vos connaissances en échange de tokens.
+            vos connaissances en échange de STK.
           </p>
         </div>
 
@@ -403,7 +403,7 @@ function Tutorat({
           <strong>Paiement sécurisé par séquestre</strong>
 
           <p>
-            Vos tokens sont bloqués lors de la réservation.
+            Vos STK sont bloqués lors de la réservation.
             Le tuteur reçoit son paiement uniquement après
             votre validation de la séance.
           </p>
@@ -522,7 +522,7 @@ function Tutorat({
 
             <div>
               <label htmlFor="tut-prix">
-                Prix (tokens) *
+                Prix (STK) *
               </label>
 
               <input
@@ -783,7 +783,7 @@ function Tutorat({
                 {s.statutSeance === 'RESERVEE' && (
                   <div className="tutorat-notice">
                     <ShieldCheck size={18} />
-                    Les tokens sont actuellement en séquestre.
+                    Les STK sont actuellement en séquestre.
                   </div>
                 )}
 
