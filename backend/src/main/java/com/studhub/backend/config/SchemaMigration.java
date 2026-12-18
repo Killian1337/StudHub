@@ -83,5 +83,16 @@ public class SchemaMigration implements CommandLineRunner {
         jdbc.execute(
             "CREATE INDEX IF NOT EXISTS idx_notification_destinataire " +
             "ON \"Notification\" (id_destinataire, lu, date_creation DESC)");
+        jdbc.execute(
+            "CREATE TABLE IF NOT EXISTS \"Avis_tutorat\" (" +
+            "id_seance integer PRIMARY KEY REFERENCES \"Seance_tutorat\"(id_seance), " +
+            "id_etudiant integer NOT NULL REFERENCES \"Utilisateur\"(id_matricule_ecam), " +
+            "id_tuteur integer NOT NULL REFERENCES \"Utilisateur\"(id_matricule_ecam), " +
+            "note integer NOT NULL CONSTRAINT chk_avis_tutorat_note CHECK (note >= 1 AND note <= 5), " +
+            "commentaire text, " +
+            "date_avis timestamp without time zone DEFAULT now() NOT NULL, " +
+            "CONSTRAINT chk_avis_tutorat_pas_soi_meme CHECK (id_etudiant <> id_tuteur))");
+        jdbc.execute(
+            "CREATE INDEX IF NOT EXISTS idx_avis_tutorat_tuteur ON \"Avis_tutorat\" (id_tuteur)");
     }
 }

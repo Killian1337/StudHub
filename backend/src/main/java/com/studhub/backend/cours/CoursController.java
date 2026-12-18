@@ -21,14 +21,14 @@ public class CoursController {
     private final CoursRepository coursRepo;
     private final MatiereRepository matiereRepo;
     private final CoursService coursService;
-    private final StockageService stockageService;
+    private final StockagePdfService stockagePdfService;
 
     public CoursController(CoursRepository coursRepo, MatiereRepository matiereRepo,
-                           CoursService coursService, StockageService stockageService) {
+                           CoursService coursService, StockagePdfService stockagePdfService) {
         this.coursRepo = coursRepo;
         this.matiereRepo = matiereRepo;
         this.coursService = coursService;
-        this.stockageService = stockageService;
+        this.stockagePdfService = stockagePdfService;
     }
 
     @GetMapping("/matieres")
@@ -63,7 +63,7 @@ public class CoursController {
                                                 @AuthenticationPrincipal Jwt jwt) {
         int matricule = Integer.parseInt(jwt.getSubject());
         Cours cours = coursService.autoriserTelechargement(id, matricule);
-        Resource fichier = stockageService.charger(cours.cheminFichier());
+        Resource fichier = stockagePdfService.charger(cours.cheminFichier());
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_PDF)
             .header(HttpHeaders.CONTENT_DISPOSITION,

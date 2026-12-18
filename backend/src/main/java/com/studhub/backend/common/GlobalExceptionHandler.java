@@ -1,4 +1,4 @@
-package com.studhub.backend.config;
+package com.studhub.backend.common;
 
 import java.util.Map;
 
@@ -11,7 +11,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
-public class GestionErreurs {
+public class GlobalExceptionHandler {
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, Object>> statut(ResponseStatusException e) {

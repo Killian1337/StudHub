@@ -11,6 +11,7 @@ type ProductCardProps = {
   seller?: string
   sellerRating?: number | null
   sellerReviewCount?: number
+  isOwnOffer?: boolean
   onView: (id: number) => void
 }
 
@@ -24,6 +25,7 @@ function ProductCard({
   seller,
   sellerRating,
   sellerReviewCount = 0,
+  isOwnOffer = false,
   onView,
 }: ProductCardProps) {
   return (
@@ -34,6 +36,9 @@ function ProductCard({
       <div className="product-image">
         <ImageCarousel images={images} alt={name} variant="card" />
         {category && <span className="product-category-badge">{category}</span>}
+        {isOwnOffer && (
+          <span className="product-own-badge">Votre annonce</span>
+        )}
       </div>
 
       <div className="product-info">
@@ -71,7 +76,7 @@ function ProductCard({
               onView(id)
             }}
           >
-            Voir
+            {isOwnOffer ? 'Gérer' : 'Voir'}
             <ArrowRight size={16} />
           </button>
         </div>

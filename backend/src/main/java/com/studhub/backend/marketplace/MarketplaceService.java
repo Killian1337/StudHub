@@ -25,15 +25,15 @@ public class MarketplaceService {
     private record ChampsOffre(String titre, String description, int prix) {}
 
     private final OffreRepository offreRepo;
-    private final TransactionRepository transactionRepo;
-    private final AvisRepository avisRepo;
+    private final TransactionMarketplaceRepository transactionRepo;
+    private final AvisMarketplaceRepository avisRepo;
     private final UtilisateurRepository utilisateurRepo;
     private final TokenService tokenService;
     private final StockageImageService stockageImage;
     private final NotificationService notificationService;
 
-    public MarketplaceService(OffreRepository offreRepo, TransactionRepository transactionRepo,
-                              AvisRepository avisRepo, UtilisateurRepository utilisateurRepo,
+    public MarketplaceService(OffreRepository offreRepo, TransactionMarketplaceRepository transactionRepo,
+                              AvisMarketplaceRepository avisRepo, UtilisateurRepository utilisateurRepo,
                               TokenService tokenService, StockageImageService stockageImage,
                               NotificationService notificationService) {
         this.offreRepo = offreRepo;
@@ -386,19 +386,19 @@ public class MarketplaceService {
     }
 
     /** Profil public d'un vendeur : nom affiché (Prénom N.), note moyenne, ventes, annonces en ligne et avis. */
-    public VendeurProfileResponse profilVendeur(int matricule) {
+    public VendeurProfilResponse profilVendeur(int matricule) {
         Utilisateur vendeur = utilisateurRepo.trouverParMatricule(matricule)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vendeur introuvable"));
 
         String nomAffiche = vendeur.nomAffiche();
         List<Offre> offresDisponibles = offreRepo.listerDisponiblesParVendeur(matricule);
-        List<VendeurProfileResponse.AvisPublic> avis = avisRepo.listerParVendeur(matricule);
+        List<VendeurProfilResponse.AvisPublic> avis = avisRepo.listerParVendeur(matricule);
         int nbVentes = offreRepo.compterVentesParVendeur(matricule);
         Double noteMoyenne = avis.isEmpty()
             ? null
-            : avis.stream().mapToInt(VendeurProfileResponse.AvisPublic::note).average().orElse(0.0);
+            : avis.stream().mapToInt(VendeurProfilResponse.AvisPublic::note).average().orElse(0.0);
 
-        return new VendeurProfileResponse(
+        return new VendeurProfilResponse(
             matricule, nomAffiche, noteMoyenne, avis.size(), nbVentes, offresDisponibles, avis);
     }
 }

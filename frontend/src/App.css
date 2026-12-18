@@ -3481,7 +3481,18 @@ html {
   background: rgba(255, 255, 255, 0.16);
 }
 
+.user-avatar-trigger.has-alert {
+  border-color: rgba(248, 113, 113, 0.78);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.user-avatar-trigger.has-alert .user-avatar-name {
+  color: #f87171;
+  font-weight: 700;
+}
+
 .user-avatar-circle {
+  position: relative;
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -3492,6 +3503,17 @@ html {
   justify-content: center;
   font-size: 13px;
   font-weight: 800;
+}
+
+.user-avatar-alert-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: #ef4444;
+  border: 2px solid var(--primary);
 }
 
 .chevron-rotated {
@@ -4901,41 +4923,64 @@ html {
   }
 }
 
-/* Panneau de notifications dans la navbar */
-.notification-wrapper {
-  position: relative;
-}
-
-.notification-panel {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  width: 360px;
+/* Notifications et messages dans le menu déroulant utilisateur */
+.user-dropdown {
+  width: 320px;
   max-width: calc(100vw - 24px);
-  background: white;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
-  overflow: hidden;
-  z-index: 200;
-  color: var(--text);
 }
 
-.notification-panel-header {
-  display: flex;
-  align-items: center;
+.user-dropdown .user-dropdown-item-with-badge {
   justify-content: space-between;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
+}
+
+.user-dropdown-item-label,
+.user-dropdown-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.user-dropdown-item-right {
+  gap: 6px;
+}
+
+.user-dropdown-alert-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: #ef4444;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.user-dropdown-notifications {
+  display: flex;
+  flex-direction: column;
+}
+
+.notification-inline-panel {
+  margin: 4px 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   background: #f8fafc;
+  overflow: hidden;
 }
 
-.notification-panel-header strong {
-  color: var(--primary);
-  font-size: 15px;
+.notification-inline-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: white;
 }
 
-.notification-mark-all {
+.user-dropdown .notification-mark-all {
+  width: auto;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -4949,55 +4994,56 @@ html {
   cursor: pointer;
 }
 
-.notification-mark-all:hover {
+.user-dropdown .notification-mark-all:hover {
   background: rgba(20, 45, 78, 0.08);
 }
 
 .notification-panel-list {
-  max-height: 400px;
+  max-height: 270px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
 }
 
 .notification-empty {
-  padding: 28px 16px;
+  padding: 18px 12px;
   text-align: center;
   color: #64748b;
-  font-size: 14px;
+  font-size: 13px;
   margin: 0;
 }
 
-.notification-item {
+.user-dropdown .notification-item {
   width: 100%;
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 13px 16px;
+  gap: 10px;
+  padding: 10px 12px;
   border: none;
-  border-bottom: 1px solid #f1f5f9;
+  border-radius: 0;
+  border-bottom: 1px solid #e2e8f0;
   background: white;
   text-align: left;
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
 
-.notification-item:last-child {
+.user-dropdown .notification-item:last-child {
   border-bottom: none;
 }
 
-.notification-item.is-unread {
-  background: #f0f6ff;
+.user-dropdown .notification-item.is-unread {
+  background: #fef2f2;
 }
 
-.notification-item:hover {
-  background: #e8f1fd;
+.user-dropdown .notification-item:hover {
+  background: #f1f5f9;
 }
 
 .notification-item-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5016,51 +5062,548 @@ html {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .notification-item-top {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .notification-item-top strong {
   color: var(--primary);
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 700;
 }
 
 .notification-item-top small {
   color: #64748b;
-  font-size: 11px;
+  font-size: 10.5px;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .notification-item-message {
   color: var(--text);
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
 }
 
 .notification-unread-dot {
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #2563eb;
+  background: #ef4444;
   flex-shrink: 0;
-  margin-top: 6px;
+  margin-top: 5px;
 }
 
 @media (max-width: 560px) {
-  .notification-panel {
+  .user-dropdown {
     position: fixed;
     top: 66px;
     right: 12px;
     left: 12px;
     width: auto;
+  }
+}
+
+/* Champ commentaire lors de la notation vendeur */
+.rating-editor,
+.rated-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rating-comment-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 480px;
+}
+
+.rating-comment-box textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-family: inherit;
+  color: var(--text);
+  resize: vertical;
+  background: white;
+}
+
+.rating-comment-box textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(20, 45, 78, 0.1);
+}
+
+.rating-comment-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rating-comment-footer small {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.rating-comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rating-comment-saved {
+  margin: 0;
+  color: #475569;
+  font-size: 13px;
+  font-style: italic;
+}
+
+/* Lien cliquable vers le profil d'un tuteur */
+.tutorat-author-row {
+  margin-top: 6px;
+}
+
+.tutor-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.tutor-link-btn:hover {
+  background: #e8eef7;
+  border-color: rgba(20, 45, 78, 0.35);
+}
+
+.tutor-link-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tutor-link-rating .star-filled {
+  color: #eab308;
+  fill: #eab308;
+}
+
+.tutor-link-rating .star-empty {
+  color: #94a3b8;
+}
+
+.tutor-link-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tutor-link-inline:hover {
+  text-decoration: underline;
+}
+
+/* Modale de confirmation StudHub */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 900;
+}
+
+.confirm-modal {
+  width: 100%;
+  max-width: 440px;
+  background: white;
+  border-radius: 16px;
+  padding: 22px 24px;
+  box-shadow: 0 24px 56px rgba(15, 23, 42, 0.28);
+  border: 1px solid var(--border);
+}
+
+.confirm-modal-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.confirm-modal-header h3 {
+  flex: 1;
+  margin: 0;
+  color: var(--primary);
+  font-size: 18px;
+}
+
+.confirm-modal-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(20, 45, 78, 0.09);
+  color: var(--primary);
+}
+
+.confirm-modal-icon.is-danger {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.confirm-modal-close {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.confirm-modal-close:hover {
+  background: #f1f5f9;
+  color: var(--primary);
+}
+
+.confirm-modal-message {
+  margin: 14px 0 22px;
+  color: #475569;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.confirm-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Toasts flottants */
+.toast-container {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 950;
+  max-width: min(380px, calc(100vw - 32px));
+}
+
+.toast-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: #0f172a;
+  color: white;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28);
+  animation: toastSlideIn 0.2s ease-out;
+}
+
+.toast-item.toast-success .toast-icon {
+  color: #4ade80;
+}
+
+.toast-item.toast-error .toast-icon {
+  color: #f87171;
+}
+
+.toast-item.toast-info .toast-icon {
+  color: var(--secondary);
+}
+
+.toast-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.toast-message {
+  flex: 1;
+}
+
+.toast-close {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+}
+
+.toast-close:hover {
+  color: white;
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Zoom plein écran (Lightbox) sur le carrousel détail */
+.carousel-stage.is-zoomable img {
+  cursor: zoom-in;
+}
+
+.carousel-zoom-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(15, 23, 42, 0.65);
+  color: white;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 4;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.carousel-zoom-btn:hover {
+  background: rgba(15, 23, 42, 0.9);
+  transform: scale(1.06);
+}
+
+.lightbox-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  z-index: 1000;
+}
+
+.lightbox-content {
+  position: relative;
+  max-width: 92vw;
+  max-height: 88vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lightbox-content img {
+  max-width: 90vw;
+  max-height: 84vh;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.lightbox-close {
+  position: fixed;
+  top: 20px;
+  right: 22px;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.72);
+  color: white;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 1010;
+}
+
+.lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.lightbox-counter {
+  position: absolute;
+  bottom: -36px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Badge Votre annonce & filtres supplémentaires Marketplace */
+.product-image .product-own-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--secondary);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+  z-index: 3;
+}
+
+.marketplace-price-input {
+  width: 115px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: white;
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.marketplace-price-input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.marketplace-results-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.marketplace-reset-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: white;
+  color: var(--primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.marketplace-reset-link:hover {
+  background: var(--surface);
+}
+
+/* Tutorat : barre compacte + grille 2 colonnes + badge Bientôt */
+.tutorat-compact-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background: white;
+  border: 1px solid var(--border);
+}
+
+.tutorat-security-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--primary);
+  font-size: 13.5px;
+}
+
+.tutorat-mini-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tutorat-mini-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: #334155;
+  font-size: 12.5px;
+}
+
+.tutorat-mini-stat strong {
+  color: var(--primary);
+}
+
+.tutorat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.tutorat-grid .tutorat-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.tutorat-grid .tutorat-card .module-actions {
+  margin-top: auto;
+}
+
+.status-pill.status-soon {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+@media (max-width: 900px) {
+  .tutorat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .marketplace-price-input {
+    width: 100%;
   }
 }
 

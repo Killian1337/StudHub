@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Bell,
   CheckCheck,
+  ChevronDown,
   FileText,
   GraduationCap,
   MessageSquare,
@@ -27,7 +28,10 @@ export type NotificationTargetPage =
 
 type NotificationBellProps = {
   currentUser: LoggedUser
+  unreadCount: number
+  onUnreadCountChange: (count: number) => void
   onNavigate: (page: NotificationTargetPage) => void
+  onCloseMenu: () => void
   onUnauthorized: () => void
 }
 
@@ -57,44 +61,31 @@ function formatRelativeDate(isoDate: string): string {
 function NotificationIcon({ type }: { type: string }) {
   switch (type) {
     case 'MARKETPLACE':
-      return <ShoppingBag size={17} />
+      return <ShoppingBag size={16} />
     case 'TUTORAT':
-      return <GraduationCap size={17} />
+      return <GraduationCap size={16} />
     case 'FORUM':
-      return <MessageSquare size={17} />
+      return <MessageSquare size={16} />
     case 'COURS':
-      return <FileText size={17} />
+      return <FileText size={16} />
     case 'AVIS':
-      return <Star size={17} />
+      return <Star size={16} />
     default:
-      return <Bell size={17} />
+      return <Bell size={16} />
   }
 }
 
 function NotificationBell({
   currentUser,
+  unreadCount,
+  onUnreadCountChange,
   onNavigate,
+  onCloseMenu,
   onUnauthorized,
 }: NotificationBellProps) {
-  const [open, setOpen] = useState(false)
+  const [expanded, setExpanded] = useState(unreadCount > 0)
   const [notifications, setNotifications] = useState<BackendNotification[]>([])
-  const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(false)
-  const wrapperRef = useRef<HTMLDivElement | null>(null)
-
-  const fetchUnreadCount = useCallback(async () => {
-    try {
-      const res = await apiRequest<{ nonLues: number }>(
-        '/notifications/non-lues/count',
-        { token: currentUser.token }
-      )
-      setUnreadCount(res.nonLues ?? 0)
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        onUnauthorized()
-      }
-    }
-  }, [currentUser.token, onUnauthorized])
 
   const fetchNotifications = useCallback(async () => {
     setLoading(true)
@@ -103,7 +94,7 @@ function NotificationBell({
         token: currentUser.token,
       })
       setNotifications(list)
-      setUnreadCount(list.filter((n) => !n.lu).length)
+      onUnreadCountChange(list.filter((n) => !n.lu).length)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized()
@@ -111,55 +102,28 @@ function NotificationBell({
     } finally {
       setLoading(false)
     }
-  }, [currentUser.token, onUnauthorized])
+  }, [currentUser.token, onUnreadCountChange, onUnauthorized])
 
   useEffect(() => {
-    fetchUnreadCount()
-    const interval = window.setInterval(fetchUnreadCount, 10000)
-    return () => window.clearInterval(interval)
-  }, [fetchUnreadCount])
-
-  useEffect(() => {
-    if (!open) return
-    fetchNotifications()
-  }, [open, fetchNotifications])
-
-  useEffect(() => {
-    if (!open) return
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false)
+    if (expanded) {
+      fetchNotifications()
     }
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        wrapperRef.current &&
-        !wrapperRef.current.contains(event.target as Node)
-      ) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-      document.removeEventListener('mousedown', handleClickOutside)
-    }
-  }, [open])
+  }, [expanded, fetchNotifications])
 
-  async function handleSelect(notif: BackendNotification) {
+  function handleSelect(notif: BackendNotification) {
     if (!notif.lu) {
-      setNotifications((prev) =>
-        prev.map((n) =>
-          n.idNotification === notif.idNotification ? { ...n, lu: true } : n
-        )
+      const next = notifications.map((n) =>
+        n.idNotification === notif.idNotification ? { ...n, lu: true } : n
       )
-      setUnreadCount((prev) => Math.max(0, prev - 1))
+      setNotifications(next)
+      onUnreadCountChange(next.filter((n) => !n.lu).length)
       apiRequest(`/notifications/${notif.idNotification}/lire`, {
         method: 'POST',
         token: currentUser.token,
       }).catch(() => {})
     }
 
-    setOpen(false)
+    onCloseMenu()
     if (
       notif.ciblePage &&
       VALID_PAGES.has(notif.ciblePage as NotificationTargetPage)
@@ -171,7 +135,7 @@ function NotificationBell({
   async function handleMarkAllRead() {
     if (unreadCount === 0) return
     setNotifications((prev) => prev.map((n) => ({ ...n, lu: true })))
-    setUnreadCount(0)
+    onUnreadCountChange(0)
     try {
       await apiRequest('/notifications/lire-tout', {
         method: 'POST',
@@ -183,47 +147,46 @@ function NotificationBell({
   }
 
   return (
-    <div className="notification-wrapper" ref={wrapperRef}>
+    <div className="user-dropdown-notifications">
       <button
         type="button"
-        className={`navbar-messages-btn ${open ? 'active' : ''}`}
-        aria-label={
-          unreadCount > 0
-            ? `Notifications (${unreadCount} non lues)`
-            : 'Notifications'
-        }
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        onClick={() => setOpen((prev) => !prev)}
+        role="menuitem"
+        className="user-dropdown-item-with-badge"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((prev) => !prev)}
       >
-        <Bell size={19} />
-        {unreadCount > 0 && (
-          <span className="navbar-unread-dot">
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
-        )}
+        <span className="user-dropdown-item-label">
+          <Bell size={16} />
+          Notifications
+        </span>
+
+        <span className="user-dropdown-item-right">
+          {unreadCount > 0 && (
+            <span className="user-dropdown-alert-badge">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          )}
+          <ChevronDown
+            size={15}
+            className={expanded ? 'chevron-rotated' : ''}
+          />
+        </span>
       </button>
 
-      {open && (
-        <div
-          className="notification-panel"
-          role="dialog"
-          aria-label="Notifications"
-        >
-          <div className="notification-panel-header">
-            <strong>Notifications</strong>
-
-            {unreadCount > 0 && (
+      {expanded && (
+        <div className="notification-inline-panel">
+          {unreadCount > 0 && (
+            <div className="notification-inline-toolbar">
               <button
                 type="button"
                 className="notification-mark-all"
                 onClick={handleMarkAllRead}
               >
-                <CheckCheck size={15} />
+                <CheckCheck size={14} />
                 Tout lire
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
           <div className="notification-panel-list">
             {loading && notifications.length === 0 ? (

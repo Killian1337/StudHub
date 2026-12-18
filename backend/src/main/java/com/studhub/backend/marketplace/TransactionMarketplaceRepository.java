@@ -11,12 +11,12 @@ import org.springframework.stereotype.Repository;
 import com.studhub.backend.utilisateur.Utilisateur;
 
 @Repository
-public class TransactionRepository {
+public class TransactionMarketplaceRepository {
 
     private static final String SELECT_TX =
         "SELECT t.id_transaction, t.date_transaction, t.montant, t.statut, t.id_offre, " +
         "t.id_matricule_ecam, t.valide_acheteur, t.valide_vendeur, " +
-        "a.note AS note_donnee, " +
+        "a.note AS note_donnee, a.commentaire AS commentaire_donne, " +
         "o.id_matricule_ecam AS id_vendeur, o.titre AS titre_offre, o.images AS images_offre, " +
         "ua.prenom AS acheteur_prenom, ua.nom AS acheteur_nom, " +
         "uv.prenom AS vendeur_prenom, uv.nom AS vendeur_nom " +
@@ -45,6 +45,7 @@ public class TransactionRepository {
             rs.getInt("id_offre"),
             idAcheteur,
             (Integer) rs.getObject("note_donnee"),
+            rs.getString("commentaire_donne"),
             rs.getBoolean("valide_acheteur"),
             rs.getBoolean("valide_vendeur"),
             idVendeur,
@@ -58,7 +59,7 @@ public class TransactionRepository {
 
     private final JdbcTemplate jdbc;
 
-    public TransactionRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public TransactionMarketplaceRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     public int enregistrer(int idOffre, int matriculeAcheteur, int montant, String statut) {
         return jdbc.queryForObject(

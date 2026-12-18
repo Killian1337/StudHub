@@ -49,8 +49,10 @@ import type { Product } from './types/Product'
 import ProductDetail from './components/ProductDetail'
 import ProductCard from './components/ProductCard'
 import SellerProfile from './components/SellerProfile'
+import TutorProfile from './components/TutorProfile'
 import BalanceToggleButton from './components/BalanceToggleButton'
 import NotificationBell from './components/NotificationBell'
+import { useUiFeedback } from './context/UiFeedbackContext'
 import './App.css'
 
 function mapOffreToProduct(offre: BackendOffre): Product {
@@ -80,11 +82,14 @@ function mapOffreToProduct(offre: BackendOffre): Product {
 }
 
 function App() {
+  const { showToast } = useUiFeedback()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef<HTMLDivElement | null>(null)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('Toutes')
+  const [conditionFilter, setConditionFilter] = useState('Tous')
+  const [maxPriceFilter, setMaxPriceFilter] = useState('')
   const [sort, setSort] = useState('recent')
   const [selectedProductId, setSelectedProductId] = useState<number | null>(
     null
@@ -95,6 +100,12 @@ function App() {
   const [sellerReturnProductId, setSellerReturnProductId] = useState<
     number | null
   >(null)
+  const [selectedTutorMatricule, setSelectedTutorMatricule] = useState<
+    number | null
+  >(null)
+  const [tutorReturnPage, setTutorReturnPage] = useState<'tutorat' | 'profile'>(
+    'tutorat'
+  )
   const [editingOffer, setEditingOffer] = useState<EditableOffer | null>(null)
   const [editReturnTo, setEditReturnTo] = useState<
     'profile' | 'detail' | 'marketplace'
@@ -141,6 +152,7 @@ function App() {
     }
   })
   const [unreadMessages, setUnreadMessages] = useState(0)
+  const [unreadNotifications, setUnreadNotifications] = useState(0)
 
   const toggleBalanceHidden = useCallback(() => {
     setBalanceHidden((prev) => {
@@ -211,6 +223,7 @@ function App() {
       setSelectedProductId(null)
       setSelectedSellerMatricule(null)
       setSellerReturnProductId(null)
+      setSelectedTutorMatricule(null)
       setEditingOffer(null)
       if (page !== 'messages') {
         setActiveConversationId(null)
@@ -240,6 +253,8 @@ function App() {
   function handleGoHome() {
     setSearch('')
     setCategory('Toutes')
+    setConditionFilter('Tous')
+    setMaxPriceFilter('')
     setSort('recent')
     setStatusBanner('')
     navigateTo('marketplace')
@@ -255,6 +270,7 @@ function App() {
     setSelectedProductId(null)
     setSelectedSellerMatricule(null)
     setSellerReturnProductId(null)
+    setSelectedTutorMatricule(null)
     setDrawerOpen(false)
     setUserMenuOpen(false)
     setStatusBanner('')
@@ -266,28 +282,43 @@ function App() {
     if (!currentUser?.token) {
       setUserBalance(null)
       setUnreadMessages(0)
+      setUnreadNotifications(0)
       return
     }
 
+    const token = currentUser.token
     let cancelled = false
 
-    Promise.all([
-      apiRequest<BackendUtilisateur>('/utilisateurs/moi', {
-        token: currentUser.token,
-      }),
-      apiRequest<BackendSoldeResponse>('/tokens/solde', {
-        token: currentUser.token,
-      }),
-      apiRequest<BackendConversationResume[]>('/conversations', {
-        token: currentUser.token,
-      }).catch(() => [] as BackendConversationResume[]),
-    ])
-      .then(([, soldeRes, convs]) => {
+    async function rafraichirAlertes() {
+      try {
+        const [convs, notifRes] = await Promise.all([
+          apiRequest<BackendConversationResume[]>('/conversations', {
+            token,
+          }).catch(() => [] as BackendConversationResume[]),
+          apiRequest<{ nonLues: number }>('/notifications/non-lues/count', {
+            token,
+          }).catch(() => ({ nonLues: 0 })),
+        ])
         if (!cancelled) {
-          setUserBalance(soldeRes.solde)
           setUnreadMessages(
             convs.reduce((sum, c) => sum + (c.nonLus || 0), 0)
           )
+          setUnreadNotifications(notifRes.nonLues ?? 0)
+        }
+      } catch (err) {
+        if (!cancelled && err instanceof ApiError && err.status === 401) {
+          handleSessionExpired()
+        }
+      }
+    }
+
+    Promise.all([
+      apiRequest<BackendUtilisateur>('/utilisateurs/moi', { token }),
+      apiRequest<BackendSoldeResponse>('/tokens/solde', { token }),
+    ])
+      .then(([, soldeRes]) => {
+        if (!cancelled) {
+          setUserBalance(soldeRes.solde)
         }
       })
       .catch((err) => {
@@ -298,14 +329,22 @@ function App() {
         }
       })
 
+    rafraichirAlertes()
+    const interval = window.setInterval(rafraichirAlertes, 10000)
+
     return () => {
       cancelled = true
+      window.clearInterval(interval)
     }
   }, [currentUser?.token, handleSessionExpired])
 
   const selectedProduct = allProducts.find(
     (product) => product.id === selectedProductId
   )
+
+  const parsedMaxPrice = maxPriceFilter.trim()
+    ? Number(maxPriceFilter.trim())
+    : null
 
   const filteredProducts = allProducts
     .filter((product) => {
@@ -316,7 +355,21 @@ function App() {
       const matchesCategory =
         category === 'Toutes' || product.category === category
 
-      return matchesSearch && matchesCategory
+      const matchesCondition =
+        conditionFilter === 'Tous' || product.condition === conditionFilter
+
+      const matchesMaxPrice =
+        parsedMaxPrice === null ||
+        !Number.isFinite(parsedMaxPrice) ||
+        parsedMaxPrice <= 0 ||
+        product.price <= parsedMaxPrice
+
+      return (
+        matchesSearch &&
+        matchesCategory &&
+        matchesCondition &&
+        matchesMaxPrice
+      )
     })
     .sort((a, b) => {
       if (sort === 'price-asc') {
@@ -335,6 +388,7 @@ function App() {
     setCurrentUser(null)
     setUserBalance(null)
     setUnreadMessages(0)
+    setUnreadNotifications(0)
     setActiveConversationId(null)
     setAuthNotice('')
     setStatusBanner('')
@@ -386,9 +440,29 @@ function App() {
     setStatusBanner('')
     setDrawerOpen(false)
     setUserMenuOpen(false)
+    setSelectedTutorMatricule(null)
     setSellerReturnProductId(selectedProductId)
     setSelectedSellerMatricule(sellerMatricule)
     setCurrentPage('marketplace')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function handleViewTutor(
+    tutorMatricule: number,
+    returnTo: 'tutorat' | 'profile'
+  ) {
+    if (!currentUser?.token) {
+      openAuth('login')
+      return
+    }
+    setStatusBanner('')
+    setDrawerOpen(false)
+    setUserMenuOpen(false)
+    setSelectedSellerMatricule(null)
+    setSelectedProductId(null)
+    setTutorReturnPage(returnTo)
+    setSelectedTutorMatricule(tutorMatricule)
+    setCurrentPage('tutorat')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -482,8 +556,12 @@ function App() {
       setCurrentPage('marketplace')
       setSearch('')
       setCategory('Toutes')
+      setConditionFilter('Tous')
+      setMaxPriceFilter('')
       setSort('recent')
-      setStatusBanner(`Annonce « ${offer.name} » publiée avec succès.`)
+      const msg = `Annonce « ${offer.name} » publiée avec succès.`
+      setStatusBanner(msg)
+      showToast(msg, 'success')
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         handleSessionExpired()
@@ -514,6 +592,8 @@ function App() {
 
       await chargerOffres()
       setEditingOffer(null)
+      const updateMsg = `Annonce « ${offer.name} » mise à jour avec succès.`
+      showToast(updateMsg, 'success')
 
       if (target === 'profile') {
         setCurrentPage('profile')
@@ -523,7 +603,7 @@ function App() {
       } else {
         setSelectedProductId(null)
         setCurrentPage('marketplace')
-        setStatusBanner(`Annonce « ${offer.name} » mise à jour avec succès.`)
+        setStatusBanner(updateMsg)
       }
 
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -590,11 +670,11 @@ function App() {
       setSelectedProductId(null)
       setCurrentPage('marketplace')
 
-      setStatusBanner(
-        boughtName
-          ? `Achat réservé pour « ${boughtName} » ! Confirmez la remise dans Mon profil lors de la rencontre.`
-          : 'Achat réservé ! Confirmez la remise dans Mon profil lors de la rencontre.'
-      )
+      const buyMsg = boughtName
+        ? `Achat réservé pour « ${boughtName} » ! Confirmez la remise dans Mon profil lors de la rencontre.`
+        : 'Achat réservé ! Confirmez la remise dans Mon profil lors de la rencontre.'
+      setStatusBanner(buyMsg)
+      showToast(buyMsg, 'success')
 
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (error) {
@@ -610,6 +690,8 @@ function App() {
   const userInitials = currentUser
     ? `${currentUser.prenom.charAt(0)}${currentUser.nom.charAt(0)}`.toUpperCase()
     : ''
+
+  const hasNavbarAlert = unreadMessages > 0 || unreadNotifications > 0
 
   const currentSectionLabel =
     currentPage === 'cours'
@@ -630,7 +712,11 @@ function App() {
                     : 'Vendre'
                   : ''
 
-  const hasActiveFilters = search.trim() !== '' || category !== 'Toutes'
+  const hasActiveFilters =
+    search.trim() !== '' ||
+    category !== 'Toutes' ||
+    conditionFilter !== 'Tous' ||
+    maxPriceFilter.trim() !== ''
 
   return (
     <>
@@ -685,24 +771,6 @@ function App() {
                 <span>Vendre</span>
               </button>
 
-              <button
-                type="button"
-                className={`navbar-messages-btn ${currentPage === 'messages' ? 'active' : ''}`}
-                aria-label="Ouvrir mes messages"
-                onClick={() => navigateTo('messages')}
-              >
-                <MessageCircle size={19} />
-                {unreadMessages > 0 && (
-                  <span className="navbar-unread-dot">{unreadMessages}</span>
-                )}
-              </button>
-
-              <NotificationBell
-                currentUser={currentUser}
-                onNavigate={(page) => navigateTo(page)}
-                onUnauthorized={handleSessionExpired}
-              />
-
               <div className="navbar-wallet-group">
                 <button
                   type="button"
@@ -730,12 +798,22 @@ function App() {
               <div className="user-menu-wrapper" ref={userMenuRef}>
                 <button
                   type="button"
-                  className="user-avatar-trigger"
+                  className={`user-avatar-trigger ${hasNavbarAlert ? 'has-alert' : ''}`}
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
+                  aria-label={
+                    hasNavbarAlert
+                      ? `${currentUser.prenom} (messages ou notifications non lus)`
+                      : currentUser.prenom
+                  }
                   onClick={() => setUserMenuOpen((prev) => !prev)}
                 >
-                  <span className="user-avatar-circle">{userInitials}</span>
+                  <span className="user-avatar-circle">
+                    {userInitials}
+                    {hasNavbarAlert && (
+                      <span className="user-avatar-alert-dot" aria-hidden="true" />
+                    )}
+                  </span>
                   <span className="user-avatar-name">{currentUser.prenom}</span>
                   <ChevronDown
                     size={16}
@@ -769,6 +847,32 @@ function App() {
                       <WalletIcon size={16} />
                       Mon portefeuille
                     </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="user-dropdown-item-with-badge"
+                      onClick={() => navigateTo('messages')}
+                    >
+                      <span className="user-dropdown-item-label">
+                        <MessageCircle size={16} />
+                        Messages
+                      </span>
+                      {unreadMessages > 0 && (
+                        <span className="user-dropdown-alert-badge">
+                          {unreadMessages > 9 ? '9+' : unreadMessages}
+                        </span>
+                      )}
+                    </button>
+
+                    <NotificationBell
+                      currentUser={currentUser}
+                      unreadCount={unreadNotifications}
+                      onUnreadCountChange={setUnreadNotifications}
+                      onNavigate={(page) => navigateTo(page)}
+                      onCloseMenu={() => setUserMenuOpen(false)}
+                      onUnauthorized={handleSessionExpired}
+                    />
 
                     <div className="user-dropdown-divider" />
 
@@ -1234,12 +1338,37 @@ function App() {
             onUnauthorized={handleSessionExpired}
             onBalanceChanged={() => chargerSolde(currentUser?.token)}
           />
+        ) : selectedTutorMatricule !== null ? (
+          <TutorProfile
+            tutorMatricule={selectedTutorMatricule}
+            currentUser={currentUser}
+            userBalance={userBalance}
+            balanceHidden={balanceHidden}
+            backLabel={
+              tutorReturnPage === 'profile'
+                ? 'Retour à mon profil'
+                : 'Retour au tutorat'
+            }
+            onBack={() => {
+              const target = tutorReturnPage
+              setSelectedTutorMatricule(null)
+              setCurrentPage(target)
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+            onOpenMyProfile={() => navigateTo('profile')}
+            onBalanceChanged={() => chargerSolde(currentUser?.token)}
+            onRequireAuth={() => openAuth('login')}
+            onUnauthorized={handleSessionExpired}
+          />
         ) : currentPage === 'tutorat' ? (
           <Tutorat
             currentUser={currentUser}
+            userBalance={userBalance}
+            balanceHidden={balanceHidden}
             onRequireAuth={() => openAuth('login')}
             onUnauthorized={handleSessionExpired}
             onBalanceChanged={() => chargerSolde(currentUser?.token)}
+            onViewTutor={(matricule) => handleViewTutor(matricule, 'tutorat')}
           />
         ) : currentPage === 'messages' ? (
           <Messages
@@ -1284,6 +1413,7 @@ function App() {
                 'profile'
               )
             }
+            onViewTutor={(matricule) => handleViewTutor(matricule, 'profile')}
           />
         ) : currentPage === 'auth' ? (
           <Auth
@@ -1327,6 +1457,8 @@ function App() {
           <ProductDetail
             product={selectedProduct}
             currentUser={currentUser}
+            userBalance={userBalance}
+            balanceHidden={balanceHidden}
             onBack={() => {
               setSelectedProductId(null)
               setCurrentPage('marketplace')
@@ -1388,6 +1520,30 @@ function App() {
                 </div>
 
                 <select
+                  aria-label="Filtrer par état"
+                  className="marketplace-sort-select"
+                  value={conditionFilter}
+                  onChange={(event) => setConditionFilter(event.target.value)}
+                >
+                  <option value="Tous">Tous les états</option>
+                  <option value="Comme neuf">Comme neuf</option>
+                  <option value="Très bon état">Très bon état</option>
+                  <option value="Bon état">Bon état</option>
+                  <option value="État correct">État correct</option>
+                </select>
+
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  aria-label="Budget maximum en STK"
+                  placeholder="Max STK"
+                  className="marketplace-price-input"
+                  value={maxPriceFilter}
+                  onChange={(event) => setMaxPriceFilter(event.target.value)}
+                />
+
+                <select
                   aria-label="Trier les annonces"
                   className="marketplace-sort-select"
                   value={sort}
@@ -1421,10 +1577,27 @@ function App() {
                   ))}
                 </div>
 
-                <p className="results-count">
-                  {filteredProducts.length} annonce
-                  {filteredProducts.length > 1 ? 's' : ''}
-                </p>
+                <div className="marketplace-results-actions">
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      className="marketplace-reset-link"
+                      onClick={() => {
+                        setSearch('')
+                        setCategory('Toutes')
+                        setConditionFilter('Tous')
+                        setMaxPriceFilter('')
+                      }}
+                    >
+                      <RotateCcw size={14} />
+                      Réinitialiser
+                    </button>
+                  )}
+                  <p className="results-count">
+                    {filteredProducts.length} annonce
+                    {filteredProducts.length > 1 ? 's' : ''}
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -1459,6 +1632,10 @@ function App() {
                     seller={product.seller}
                     sellerRating={product.sellerRating}
                     sellerReviewCount={product.sellerReviewCount}
+                    isOwnOffer={
+                      currentUser !== null &&
+                      product.sellerMatricule === currentUser.matricule
+                    }
                     onView={handleViewProduct}
                   />
                 ))}
@@ -1475,6 +1652,8 @@ function App() {
                     onClick={() => {
                       setSearch('')
                       setCategory('Toutes')
+                      setConditionFilter('Tous')
+                      setMaxPriceFilter('')
                     }}
                   >
                     <RotateCcw size={16} />

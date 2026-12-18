@@ -3,18 +3,20 @@ package com.studhub.backend.config;
 import java.util.List;
 
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studhub.backend.economy.PortefeuilleRepository;
 import com.studhub.backend.economy.TokenService;
-import com.studhub.backend.utilisateur.PortefeuilleRepository;
 import com.studhub.backend.utilisateur.Utilisateur;
 import com.studhub.backend.utilisateur.UtilisateurRepository;
 
 @Component
+@Profile("!test")
 @Order(1)
 public class DataSeeder implements CommandLineRunner {
 

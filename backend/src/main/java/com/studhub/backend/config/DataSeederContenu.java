@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -15,7 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.studhub.backend.cours.Cours;
 import com.studhub.backend.cours.CoursRepository;
-import com.studhub.backend.cours.StockageService;
+import com.studhub.backend.cours.StockagePdfService;
 import com.studhub.backend.forum.ForumService;
 import com.studhub.backend.forum.PostForum;
 import com.studhub.backend.forum.PostForumRepository;
@@ -25,6 +26,7 @@ import com.studhub.backend.marketplace.OffreRequest;
 import com.studhub.backend.utilisateur.UtilisateurRepository;
 
 @Component
+@Profile("!test")
 @Order(2)
 public class DataSeederContenu implements CommandLineRunner {
 
@@ -38,13 +40,13 @@ public class DataSeederContenu implements CommandLineRunner {
     private final ForumService forumService;
     private final CoursRepository coursRepo;
     private final OffreRepository offreRepo;
-    private final StockageService stockage;
+    private final StockagePdfService stockage;
 
     public DataSeederContenu(JdbcTemplate jdbc, PlatformTransactionManager transactionManager,
                              UtilisateurRepository utilisateurRepo, PostForumRepository postRepo,
                              ReponseForumRepository reponseRepo, ForumService forumService,
                              CoursRepository coursRepo, OffreRepository offreRepo,
-                             StockageService stockage) {
+                             StockagePdfService stockage) {
         this.jdbc = jdbc;
         this.transactionManager = transactionManager;
         this.utilisateurRepo = utilisateurRepo;

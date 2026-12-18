@@ -27,7 +27,7 @@ public class MessagerieService {
         return repo.trouverOuCreer(idOffre, matricule);
     }
 
-    public List<ConversationResume> mesConversations(int matricule) {
+    public List<ConversationResumeResponse> mesConversations(int matricule) {
         return repo.listerPour(matricule);
     }
 

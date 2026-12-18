@@ -7,9 +7,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.studhub.backend.utilisateur.Portefeuille;
-import com.studhub.backend.utilisateur.PortefeuilleRepository;
-
 @Service
 public class TokenService {
 
